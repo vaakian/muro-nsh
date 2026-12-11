@@ -149,6 +149,8 @@ pub fn glass_bar() -> View {
 pub fn glass_panel() -> View {
     view()
         .rounded(px(radius::PANEL))
+        // Tinted to the background, so text reads over a busy wall.
+        .bg(move || theme().background.opacity(0.55))
         .backdrop_blur(px(30.0))
         .glass_effect(GlassEffect::Regular)
         .text_color(move || theme().foreground)
@@ -308,7 +310,16 @@ pub fn toggle(
     on: impl Fn() -> bool + 'static,
     set: impl Fn(bool) + 'static,
 ) -> nsh_base::SwitchElement {
+    // NSH's switch has no look of its own: the system's, drawn here.
     nsh_base::switch()
+        .track_class(
+            "w-[38px] h-[22px] p-[2px] rounded-full bg-[#78788052] checked:bg-[#0a84ff] \
+             transition-colors duration-200",
+        )
+        .thumb_class(
+            "size-[18px] rounded-full bg-white shadow-sm checked:translate-x-[16px] \
+             transition-transform duration-200 ease-out",
+        )
         .checked(on)
         .accessibility_label(label.into())
         .on_change(move |v: &bool| set(*v))

@@ -65,7 +65,7 @@ pub fn settings_sheet() -> impl IntoElement {
                                 ),
                         )
                         .child(
-                            scroll().child(
+                            scroll().flex_shrink(1.0).min_h(px(0.0)).child(
                                 view()
                                     .px(px(18.0))
                                     .pb(px(18.0))
@@ -171,6 +171,13 @@ pub fn settings_sheet() -> impl IntoElement {
                                             },
                                             nsh_base::slider()
                                                 .w(px(200.0))
+                                                // The system's look: NSH's slider has none.
+                                                .track_class("h-5 justify-center")
+                                                .indicator_class("h-1 rounded-full bg-[#78788052]")
+                                                .range_class("rounded-full bg-[#0a84ff]")
+                                                .thumb_class(
+                                                    "size-[18px] rounded-full bg-white shadow-md",
+                                                )
                                                 .min(2.0)
                                                 .max(15.0)
                                                 .step(1.0)
