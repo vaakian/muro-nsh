@@ -533,8 +533,12 @@ fn picture(app: App, p: ReadSignal<Placement>, media: Memo<Option<Media>>) -> im
             })
             .unwrap_or_default()
     };
+    // Built again once the media is known (walls load before the library
+    // scan ends) and when it starts or stops playing.
+    let known = computed(move || media.with(|m| m.as_ref().map(|m| m.kind)));
     view().flex_1().child(dynamic(move || {
         let playing = plays.get();
+        let _ = known.get();
         let m = untracked(|| media.get());
         let Some(m) = m else {
             return view().flex_1().into_element();
