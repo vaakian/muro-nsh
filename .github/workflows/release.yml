@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build
+        run: scripts/bundle.sh universal "$GITHUB_REF_NAME"
+
+      - name: Release notes
+        run: |
+          # The section of CHANGELOG.md for this tag, up to the next one.
+          awk -v tag="## $GITHUB_REF_NAME" '
+            $0 == tag { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ### Install
+          Download the `.dmg`, open it and drag **Muro** to Applications. The app is ad-hoc signed: on first launch, right-click it and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/Muro.app`.
+          NOTES
+          cat notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          files="dist/Muro-*.dmg dist/Muro-*.zip dist/SHA256SUMS.txt"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" $files --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" $files --title "Muro (NSH) $version" --notes-file notes.md
+          fi
