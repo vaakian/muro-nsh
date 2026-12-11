@@ -1,0 +1,32 @@
+[package]
+name = "nsh-app-muro"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Muro, a wall for photos and videos, written with Native Shell (NSH)."
+
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "muro"
+path = "src/main.rs"
+
+[dependencies]
+nsh-core = "0.9.0"
+nsh-base = "0.9.0"
+log = "0.4"
+env_logger = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+imagesize = "0.13"
+sha1_smol = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = "0.9.0"
+
+[dev-dependencies]
+nsh-engine = "0.9.0"
+nsh-testing = "0.9.0"
