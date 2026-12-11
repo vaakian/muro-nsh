@@ -1,0 +1,1123 @@
+//! The app's state: one `Copy` store of signals, made once in the root and
+//! given to the views through context. Views read it in bindings and change
+//! it only through its methods.
+
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
+
+use nsh_core::{file_dialog::OpenDialog, prelude::*};
+
+use crate::{
+    arrange::{self, Item, Rect, Tool},
+    library,
+    model::{Board, Camera, Frame, Kind, Media, NameMode, Placement, Playback, Store, file_url},
+};
+
+/// The sidebar's and the drawer's widths.
+pub const SIDEBAR_W: f32 = 232.0;
+pub const DRAWER_W: f32 = 300.0;
+
+/// Folders named on the command line, added at launch.
+static LAUNCH_FOLDERS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Sets the folders to add at launch (`muro ~/Pictures`).
+pub fn set_launch_folders(folders: Vec<String>) {
+    let _ = LAUNCH_FOLDERS.set(folders);
+}
+
+/// The scanned library: the files, and where each id is.
+#[derive(Clone, Default)]
+pub struct Library {
+    pub list: Arc<Vec<Media>>,
+    by_id: Arc<HashMap<String, usize>>,
+}
+
+impl PartialEq for Library {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.list, &other.list)
+    }
+}
+
+impl Library {
+    pub fn new(list: Vec<Media>) -> Self {
+        let by_id = list
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.id.clone(), i))
+            .collect();
+        Self {
+            list: Arc::new(list),
+            by_id: Arc::new(by_id),
+        }
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Media> {
+        self.by_id.get(id).and_then(|&i| self.list.get(i))
+    }
+}
+
+/// What the library drawer browses.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Source {
+    #[default]
+    All,
+    Photos,
+    Videos,
+    Favorites,
+    Folder(String),
+}
+
+/// How the drawer orders the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sort {
+    #[default]
+    Newest,
+    Oldest,
+    Name,
+    Largest,
+}
+
+impl Sort {
+    pub const ALL: [Sort; 4] = [Sort::Newest, Sort::Oldest, Sort::Name, Sort::Largest];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Sort::Newest => "Newest First",
+            Sort::Oldest => "Oldest First",
+            Sort::Name => "Name",
+            Sort::Largest => "Largest First",
+        }
+    }
+}
+
+/// The order a layout puts items in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Order {
+    #[default]
+    AsPlaced,
+    Name,
+    Date,
+    Kind,
+    Size,
+    Shuffle,
+}
+
+impl Order {
+    pub const ALL: [Order; 6] = [
+        Order::AsPlaced,
+        Order::Name,
+        Order::Date,
+        Order::Kind,
+        Order::Size,
+        Order::Shuffle,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Order::AsPlaced => "As Placed",
+            Order::Name => "Name",
+            Order::Date => "Date",
+            Order::Kind => "Kind",
+            Order::Size => "Size",
+            Order::Shuffle => "Random",
+        }
+    }
+}
+
+/// The full-screen viewer: the media it goes through, and where it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Viewer {
+    pub ids: Vec<String>,
+    pub index: usize,
+    pub slideshow: bool,
+}
+
+/// Media carried from the drawer toward the wall, where the pointer is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Carry {
+    pub media_id: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Default)]
+struct History {
+    undo: Vec<Vec<Placement>>,
+    redo: Vec<Vec<Placement>>,
+}
+
+#[derive(Clone)]
+struct Paths {
+    store: PathBuf,
+    index: PathBuf,
+    posters: PathBuf,
+}
+
+/// The app's state. `Copy`: closures capture it as they do a signal.
+#[derive(Clone, Copy)]
+pub struct App {
+    pub store: Signal<Store>,
+    pub library: Signal<Library>,
+    pub scanning: Signal<bool>,
+    /// Poster URLs of videos, by media id.
+    pub posters: Signal<HashMap<String, String>>,
+    /// The current wall's items.
+    pub items: Memo<Vec<Placement>>,
+    /// The selected items' uids.
+    pub selection: Signal<Vec<String>>,
+    /// The current wall's camera (written into the wall when it is saved).
+    pub cam: Signal<Camera>,
+    /// The wall's size on screen.
+    pub view_size: Signal<(f32, f32)>,
+    /// Where the wall's top left corner is in the window.
+    pub origin: Signal<(f32, f32)>,
+    pub source: Signal<Source>,
+    pub query: Signal<String>,
+    pub sort: Signal<Sort>,
+    pub viewer: Signal<Option<Viewer>>,
+    pub carry: Signal<Option<Carry>>,
+    /// The marquee, in the wall's screen coordinates.
+    pub marquee: Signal<Option<Rect>>,
+    pub hover: Signal<Option<String>>,
+    /// A text field has the keyboard focus.
+    pub typing: Signal<bool>,
+    pub arrange_order: Signal<Order>,
+    /// Items playing right now, by uid, toggled by hovering or K.
+    pub toggled: Signal<HashSet<String>>,
+    clipboard: Stored<Vec<Placement>>,
+    history: Stored<HashMap<String, History>>,
+    paths: Stored<Option<Paths>>,
+    seed: Stored<u64>,
+    owner: Owner,
+}
+
+/// The app's state, from the root's context.
+pub fn app() -> App {
+    use_context::<App>().expect("the root provides the app state")
+}
+
+impl App {
+    /// Makes the state, loading what was saved, and provides it.
+    pub fn provide() -> App {
+        let paths = data_dir()
+            .zip(nsh_core::cache_dir())
+            .map(|(data, cache)| Paths {
+                store: data.join("store.json"),
+                index: cache.join("index.json"),
+                posters: cache.join("posters"),
+            });
+        let loaded = paths
+            .as_ref()
+            .map(|p| Store::load(&p.store))
+            .unwrap_or_default();
+        let cam = loaded.board().map(|b| b.camera).unwrap_or_default();
+        let store = signal(loaded);
+        let items = computed(move || {
+            store.with(|s| s.board().map(|b| b.items.clone()).unwrap_or_default())
+        });
+        let app = App {
+            store,
+            library: signal(Library::default()),
+            scanning: signal(false),
+            posters: signal(HashMap::new()),
+            items,
+            selection: signal(Vec::new()),
+            cam: signal(cam),
+            view_size: signal((0.0, 0.0)),
+            origin: signal((0.0, 0.0)),
+            source: signal(Source::All),
+            query: signal(String::new()),
+            sort: signal(Sort::Newest),
+            viewer: signal(None),
+            carry: signal(None),
+            marquee: signal(None),
+            hover: signal(None),
+            typing: signal(false),
+            arrange_order: signal(Order::AsPlaced),
+            toggled: signal(HashSet::new()),
+            clipboard: stored(Vec::new()),
+            history: stored(HashMap::new()),
+            paths: stored(paths),
+            seed: stored(1),
+            owner: Owner::current(),
+        };
+        provide_context(app);
+        app.persist();
+        if let Some(folders) = LAUNCH_FOLDERS.get().filter(|f| !f.is_empty()) {
+            app.add_roots(folders.iter().map(PathBuf::from).collect());
+        } else {
+            app.rescan();
+        }
+        app
+    }
+
+    /// Saves the store a moment after it (or the camera) last changed.
+    fn persist(self) {
+        effect(move || {
+            let mut snapshot = self.store.get();
+            let cam = self.cam.get();
+            if let Some(b) = snapshot.board_mut() {
+                b.camera = cam;
+            }
+            let Some(path) = self.paths.with(|p| p.as_ref().map(|p| p.store.clone())) else {
+                return;
+            };
+            spawn(async move {
+                timer(Duration::from_millis(400)).await;
+                let _ = blocking(move || snapshot.save(&path)).await;
+            });
+        });
+    }
+
+    /// Runs `f` under the root, so tasks it starts outlive the view that asked.
+    fn in_root(self, f: impl FnOnce()) {
+        self.owner.run(f);
+    }
+
+    // The library.
+
+    pub fn media(self, id: &str) -> Option<Media> {
+        self.library.with(|l| l.get(id).cloned())
+    }
+
+    /// The URL to show for a media: the file, or a video's poster.
+    pub fn picture_url(self, m: &Media) -> Option<String> {
+        match m.kind {
+            Kind::Video => self.posters.with(|p| p.get(&m.id).cloned()),
+            _ => Some(m.url()),
+        }
+    }
+
+    pub fn ask_for_folders(self) {
+        let picked = pick_paths(OpenDialog::folders().multiple(true));
+        self.in_root(move || {
+            spawn(async move {
+                if let Ok(Some(paths)) = picked.await {
+                    self.add_roots(paths);
+                }
+            });
+        });
+    }
+
+    pub fn add_roots(self, paths: Vec<PathBuf>) {
+        let added: Vec<String> = paths
+            .into_iter()
+            .filter(|p| p.is_dir())
+            .map(|p| p.canonicalize().unwrap_or(p).to_string_lossy().into_owned())
+            .collect();
+        self.store.update(|s| {
+            for root in added {
+                let inside = s
+                    .roots
+                    .iter()
+                    .any(|r| root == *r || root.starts_with(&format!("{r}/")));
+                if !inside {
+                    s.roots.retain(|r| !r.starts_with(&format!("{root}/")));
+                    s.roots.push(root);
+                }
+            }
+        });
+        self.rescan();
+    }
+
+    pub fn remove_root(self, root: &str) {
+        self.store.update(|s| s.roots.retain(|r| r != root));
+        if self
+            .source
+            .with_untracked(|s| matches!(s, Source::Folder(r) if r == root))
+        {
+            self.source.set(Source::All);
+        }
+        self.rescan();
+    }
+
+    /// Scans the folders again on a background thread.
+    pub fn rescan(self) {
+        self.rescan_then(|_| {});
+    }
+
+    fn rescan_then(self, then: impl FnOnce(App) + 'static) {
+        let roots = self.store.with_untracked(|s| s.roots.clone());
+        let index = self.paths.with(|p| p.as_ref().map(|p| p.index.clone()));
+        self.in_root(move || {
+            spawn(async move {
+                self.scanning.set(true);
+                let list = blocking(move || {
+                    let known = index
+                        .as_deref()
+                        .map(library::load_index)
+                        .unwrap_or_default();
+                    let list = library::scan(&roots, &known);
+                    if let Some(path) = index {
+                        library::save_index(&path, &list);
+                    }
+                    list
+                })
+                .await
+                .unwrap_or_default();
+                self.library.set(Library::new(list));
+                self.scanning.set(false);
+                then(self);
+                self.make_posters();
+            });
+        });
+    }
+
+    /// Makes the posters of videos that have none yet, two at a time.
+    fn make_posters(self) {
+        let Some(dir) = self.paths.with(|p| p.as_ref().map(|p| p.posters.clone())) else {
+            return;
+        };
+        let todo: Vec<(String, String)> = self.library.with_untracked(|l| {
+            self.posters.with_untracked(|have| {
+                l.list
+                    .iter()
+                    .filter(|m| m.kind == Kind::Video && !have.contains_key(&m.id))
+                    .map(|m| (m.id.clone(), m.path.clone()))
+                    .collect()
+            })
+        });
+        let queue = Arc::new(std::sync::Mutex::new(todo));
+        for _ in 0..2 {
+            let (queue, dir) = (queue.clone(), dir.clone());
+            spawn(async move {
+                loop {
+                    let Some((id, path)) = queue.lock().ok().and_then(|mut q| q.pop()) else {
+                        break;
+                    };
+                    let dir = dir.clone();
+                    let made = {
+                        let id = id.clone();
+                        blocking(move || {
+                            library::make_poster(std::path::Path::new(&path), &dir, &id)
+                        })
+                        .await
+                        .ok()
+                        .flatten()
+                    };
+                    if let Some(made) = made {
+                        self.posters.update(|p| {
+                            p.insert(id, file_url(&made));
+                        });
+                    }
+                }
+            });
+        }
+    }
+
+    pub fn is_favorite(self, id: &str) -> bool {
+        self.store.with(|s| s.favorites.iter().any(|f| f == id))
+    }
+
+    pub fn toggle_favorite(self, id: &str) {
+        self.store.update(|s| {
+            if let Some(at) = s.favorites.iter().position(|f| f == id) {
+                s.favorites.remove(at);
+            } else {
+                s.favorites.push(id.to_owned());
+            }
+        });
+    }
+
+    /// The media the drawer shows: its source, searched and sorted.
+    pub fn browse(self) -> Vec<Media> {
+        let source = self.source.get();
+        let query = self.query.get().to_lowercase();
+        let sort = self.sort.get();
+        let favorites: HashSet<String> = self.store.with(|s| s.favorites.iter().cloned().collect());
+        let mut out: Vec<Media> = self.library.with(|l| {
+            l.list
+                .iter()
+                .filter(|m| match &source {
+                    Source::All => true,
+                    Source::Photos => m.kind != Kind::Video,
+                    Source::Videos => m.kind == Kind::Video,
+                    Source::Favorites => favorites.contains(&m.id),
+                    Source::Folder(root) => &m.root == root,
+                })
+                .filter(|m| query.is_empty() || m.name.to_lowercase().contains(&query))
+                .cloned()
+                .collect()
+        });
+        match sort {
+            Sort::Newest => out.sort_by(|a, b| b.mtime.cmp(&a.mtime)),
+            Sort::Oldest => out.sort_by(|a, b| a.mtime.cmp(&b.mtime)),
+            Sort::Name => out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            Sort::Largest => out.sort_by(|a, b| b.size.cmp(&a.size)),
+        }
+        out
+    }
+
+    /// How many files a source holds.
+    pub fn count(self, source: &Source) -> usize {
+        let favorites: HashSet<String> = self.store.with(|s| s.favorites.iter().cloned().collect());
+        self.library.with(|l| {
+            l.list
+                .iter()
+                .filter(|m| match source {
+                    Source::All => true,
+                    Source::Photos => m.kind != Kind::Video,
+                    Source::Videos => m.kind == Kind::Video,
+                    Source::Favorites => favorites.contains(&m.id),
+                    Source::Folder(root) => &m.root == root,
+                })
+                .count()
+        })
+    }
+
+    /// Ids of the media on the current wall.
+    pub fn on_wall(self) -> HashSet<String> {
+        self.items
+            .with(|items| items.iter().map(|p| p.media_id.clone()).collect())
+    }
+
+    // Walls.
+
+    pub fn board_name(self) -> String {
+        self.store
+            .with(|s| s.board().map(|b| b.name.clone()).unwrap_or_default())
+    }
+
+    pub fn select_board(self, id: &str) {
+        if self.store.with_untracked(|s| s.current == id) {
+            return;
+        }
+        let cam = self.cam.get_untracked();
+        let mut next = Camera::default();
+        self.store.update(|s| {
+            if let Some(b) = s.board_mut() {
+                b.camera = cam;
+            }
+            s.current = id.to_owned();
+            next = s.board().map(|b| b.camera).unwrap_or_default();
+        });
+        batch(|| {
+            self.cam.set(next);
+            self.selection.set(Vec::new());
+        });
+    }
+
+    pub fn new_board(self) {
+        let mut id = String::new();
+        self.store.update(|s| {
+            id = s.new_id("b");
+            let n = s.boards.len() + 1;
+            s.boards.push(Board {
+                id: id.clone(),
+                name: format!("Wall {n}"),
+                ..Board::default()
+            });
+        });
+        self.select_board(&id);
+    }
+
+    pub fn rename_board(self, id: &str, name: String) {
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        self.store.update(|s| {
+            if let Some(b) = s.boards.iter_mut().find(|b| b.id == id) {
+                b.name = name;
+            }
+        });
+    }
+
+    pub fn delete_board(self, id: &str) {
+        let current = self.store.with_untracked(|s| s.current == id);
+        self.store.update(|s| {
+            s.boards.retain(|b| b.id != id);
+            if s.boards.is_empty() {
+                s.boards = Store::default().boards;
+            }
+        });
+        if current {
+            let first = self.store.with_untracked(|s| s.boards[0].id.clone());
+            self.store.update(|s| s.current = first);
+            self.cam.set(
+                self.store
+                    .with_untracked(|s| s.board().map(|b| b.camera).unwrap_or_default()),
+            );
+            self.selection.set(Vec::new());
+        }
+    }
+
+    // Items.
+
+    pub fn placement(self, uid: &str) -> Option<Placement> {
+        self.items
+            .with(|items| items.iter().find(|p| p.uid == uid).cloned())
+    }
+
+    /// The selected items, in wall order.
+    pub fn selected(self) -> Vec<Placement> {
+        let sel: HashSet<String> = self.selection.with(|s| s.iter().cloned().collect());
+        self.items.with(|items| {
+            items
+                .iter()
+                .filter(|p| sel.contains(&p.uid))
+                .cloned()
+                .collect()
+        })
+    }
+
+    pub fn is_selected(self, uid: &str) -> bool {
+        self.selection.with(|s| s.iter().any(|u| u == uid))
+    }
+
+    /// The selected items, or every item when none is.
+    fn targets(self) -> Vec<String> {
+        let sel = self.selection.get_untracked();
+        if sel.is_empty() {
+            self.items
+                .with_untracked(|i| i.iter().map(|p| p.uid.clone()).collect())
+        } else {
+            sel
+        }
+    }
+
+    /// Remembers the wall's items for undo: once before every change.
+    pub fn checkpoint(self) {
+        let (id, items) = self.store.with_untracked(|s| {
+            s.board()
+                .map(|b| (b.id.clone(), b.items.clone()))
+                .unwrap_or_default()
+        });
+        self.history.with(|h| {
+            let h = h.entry(id).or_default();
+            h.undo.push(items);
+            if h.undo.len() > 200 {
+                h.undo.remove(0);
+            }
+            h.redo.clear();
+        });
+    }
+
+    /// Changes the current wall's items.
+    pub fn edit(self, f: impl FnOnce(&mut Vec<Placement>)) {
+        self.store.update(|s| {
+            if let Some(b) = s.board_mut() {
+                f(&mut b.items);
+            }
+        });
+    }
+
+    /// Changes the given items, those not locked.
+    pub fn edit_each(self, uids: &[String], f: impl Fn(&mut Placement, Option<&Media>)) {
+        let lib = self.library.get_untracked();
+        self.edit(|items| {
+            for p in items
+                .iter_mut()
+                .filter(|p| uids.contains(&p.uid) && !p.locked)
+            {
+                let m = lib.get(&p.media_id);
+                f(p, m);
+            }
+        });
+    }
+
+    pub fn can_undo(self) -> bool {
+        let id = self.store.with(|s| s.current.clone());
+        let _ = self.items.with(|_| ());
+        self.history
+            .with(|h| h.get(&id).is_some_and(|h| !h.undo.is_empty()))
+    }
+
+    pub fn can_redo(self) -> bool {
+        let id = self.store.with(|s| s.current.clone());
+        let _ = self.items.with(|_| ());
+        self.history
+            .with(|h| h.get(&id).is_some_and(|h| !h.redo.is_empty()))
+    }
+
+    pub fn undo(self) {
+        self.step_history(true);
+    }
+
+    pub fn redo(self) {
+        self.step_history(false);
+    }
+
+    fn step_history(self, back: bool) {
+        let id = self.store.with_untracked(|s| s.current.clone());
+        let now = self.items.get_untracked();
+        let mut restored = None;
+        self.history.with(|h| {
+            let h = h.entry(id).or_default();
+            let (from, to) = if back {
+                (&mut h.undo, &mut h.redo)
+            } else {
+                (&mut h.redo, &mut h.undo)
+            };
+            if let Some(items) = from.pop() {
+                to.push(now);
+                restored = Some(items);
+            }
+        });
+        if let Some(items) = restored {
+            self.edit(|i| *i = items);
+            let alive: HashSet<String> = self
+                .items
+                .with_untracked(|i| i.iter().map(|p| p.uid.clone()).collect());
+            self.selection.update(|s| s.retain(|u| alive.contains(u)));
+        }
+    }
+
+    fn top_z(self) -> i32 {
+        self.items
+            .with_untracked(|i| i.iter().map(|p| p.z).max().unwrap_or(0))
+    }
+
+    /// Puts media on the wall, centered at a canvas point or in view.
+    pub fn place(self, ids: &[String], at: Option<(f32, f32)>) {
+        if ids.is_empty() {
+            return;
+        }
+        let cam = self.cam.get_untracked();
+        let (cx, cy) = at.unwrap_or_else(|| {
+            let (x, y) = self.visible().center();
+            cam.to_world(x, y)
+        });
+        let frame = self.store.with_untracked(|s| s.settings.frame);
+        let width = 280.0 / cam.zoom;
+        let lib = self.library.get_untracked();
+        self.checkpoint();
+        let mut z = self.top_z();
+        let mut uids = Vec::new();
+        self.store.update(|s| {
+            let mut placed = Vec::new();
+            for (i, id) in ids.iter().enumerate() {
+                let Some(m) = lib.get(id) else { continue };
+                z += 1;
+                let mut p = Placement {
+                    uid: s.new_id("p"),
+                    media_id: id.clone(),
+                    w: width,
+                    z,
+                    frame,
+                    ..Placement::default()
+                };
+                let h = p.height(Some(m));
+                let step = 28.0 / cam.zoom * i as f32;
+                p.x = cx - width / 2.0 + step;
+                p.y = cy - h / 2.0 + step;
+                uids.push(p.uid.clone());
+                placed.push(p);
+            }
+            if let Some(b) = s.board_mut() {
+                b.items.extend(placed);
+            }
+        });
+        self.selection.set(uids);
+    }
+
+    /// Puts media on the wall at a point of the window, if the wall is there.
+    pub fn drop_at(self, ids: &[String], page_x: f32, page_y: f32) -> bool {
+        let (ox, oy) = self.origin.get_untracked();
+        let (vw, vh) = self.view_size.get_untracked();
+        let (sx, sy) = (page_x - ox, page_y - oy);
+        if sx < 0.0 || sy < 0.0 || sx > vw || sy > vh {
+            return false;
+        }
+        let at = self.cam.get_untracked().to_world(sx, sy);
+        self.place(ids, Some(at));
+        true
+    }
+
+    /// Adds files dropped from Finder: their folders join the library, and
+    /// the files go on the wall where they were let go.
+    pub fn drop_files(self, paths: Vec<PathBuf>, page_x: f32, page_y: f32) {
+        let mut folders = Vec::new();
+        let mut files = Vec::new();
+        for p in paths {
+            if p.is_dir() {
+                folders.push(p);
+            } else if library::kind_of(&p).is_some() {
+                let p = p.canonicalize().unwrap_or(p);
+                if let Some(parent) = p.parent() {
+                    folders.push(parent.to_path_buf());
+                }
+                files.push(p.to_string_lossy().into_owned());
+            }
+        }
+        let roots: Vec<String> = folders
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        self.store.update(|s| {
+            for root in roots {
+                if !s
+                    .roots
+                    .iter()
+                    .any(|r| root == *r || root.starts_with(&format!("{r}/")))
+                {
+                    s.roots.push(root);
+                }
+            }
+        });
+        self.rescan_then(move |app| {
+            let ids: Vec<String> = files.iter().map(|f| crate::model::media_id(f)).collect();
+            if !ids.is_empty() {
+                app.drop_at(&ids, page_x, page_y);
+            }
+        });
+    }
+
+    pub fn remove_selected(self) {
+        let sel = self.selection.get_untracked();
+        if sel.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        self.edit(|items| items.retain(|p| !sel.contains(&p.uid) || p.locked));
+        self.selection.set(Vec::new());
+    }
+
+    pub fn select_all(self) {
+        self.selection.set(
+            self.items
+                .with_untracked(|i| i.iter().map(|p| p.uid.clone()).collect()),
+        );
+    }
+
+    pub fn copy(self) {
+        self.clipboard.replace(self.selected_untracked());
+    }
+
+    pub fn cut(self) {
+        self.copy();
+        self.remove_selected();
+    }
+
+    fn selected_untracked(self) -> Vec<Placement> {
+        untracked(|| self.selected())
+    }
+
+    /// Pastes what was copied (from this wall or another), offset a little.
+    pub fn paste(self) {
+        let items = self.clipboard.with(|c| c.clone());
+        self.paste_items(items, 24.0);
+    }
+
+    pub fn duplicate(self) {
+        self.paste_items(self.selected_untracked(), 24.0);
+    }
+
+    fn paste_items(self, items: Vec<Placement>, offset: f32) {
+        if items.is_empty() {
+            return;
+        }
+        let zoom = self.cam.get_untracked().zoom;
+        self.checkpoint();
+        let mut z = self.top_z();
+        let mut uids = Vec::new();
+        self.store.update(|s| {
+            let mut copies = Vec::new();
+            for p in items {
+                z += 1;
+                let uid = s.new_id("p");
+                uids.push(uid.clone());
+                copies.push(Placement {
+                    uid,
+                    z,
+                    x: p.x + offset / zoom,
+                    y: p.y + offset / zoom,
+                    locked: false,
+                    ..p
+                });
+            }
+            if let Some(b) = s.board_mut() {
+                b.items.extend(copies);
+            }
+        });
+        self.selection.set(uids);
+    }
+
+    /// Moves the selection up or down the layers: `to_end` to the front or back.
+    pub fn restack(self, up: bool, to_end: bool) {
+        let sel = self.selection.get_untracked();
+        if sel.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        self.edit(|items| {
+            items.sort_by_key(|p| p.z);
+            let mut order: Vec<Placement> = std::mem::take(items);
+            if to_end {
+                let (mut picked, rest): (Vec<_>, Vec<_>) =
+                    order.into_iter().partition(|p| sel.contains(&p.uid));
+                order = if up {
+                    rest.into_iter().chain(picked.drain(..)).collect()
+                } else {
+                    picked.into_iter().chain(rest).collect()
+                };
+            } else if up {
+                for i in (0..order.len().saturating_sub(1)).rev() {
+                    if sel.contains(&order[i].uid) && !sel.contains(&order[i + 1].uid) {
+                        order.swap(i, i + 1);
+                    }
+                }
+            } else {
+                for i in 1..order.len() {
+                    if sel.contains(&order[i].uid) && !sel.contains(&order[i - 1].uid) {
+                        order.swap(i, i - 1);
+                    }
+                }
+            }
+            for (z, p) in order.iter_mut().enumerate() {
+                p.z = z as i32 + 1;
+            }
+            *items = order;
+        });
+    }
+
+    pub fn rotate_by(self, degrees: f32) {
+        let sel = self.selection.get_untracked();
+        self.checkpoint();
+        self.edit_each(&sel, |p, _| {
+            p.rot = ((p.rot + degrees + 180.0).rem_euclid(360.0)) - 180.0
+        });
+    }
+
+    pub fn flip(self) {
+        let sel = self.selection.get_untracked();
+        self.checkpoint();
+        self.edit_each(&sel, |p, _| p.flip = !p.flip);
+    }
+
+    pub fn set_frame(self, frame: Frame) {
+        let sel = self.selection.get_untracked();
+        if sel.is_empty() {
+            self.store.update(|s| s.settings.frame = frame);
+            return;
+        }
+        self.checkpoint();
+        // The frame changes the height: keep the center where it was.
+        self.edit_each(&sel, |p, m| {
+            let cy = p.y + p.height(m) / 2.0;
+            p.frame = frame;
+            p.y = cy - p.height(m) / 2.0;
+        });
+    }
+
+    pub fn toggle_lock(self) {
+        let sel = self.selected_untracked();
+        let lock = sel.iter().any(|p| !p.locked);
+        let uids: Vec<String> = sel.into_iter().map(|p| p.uid).collect();
+        self.checkpoint();
+        self.edit(|items| {
+            items
+                .iter_mut()
+                .filter(|p| uids.contains(&p.uid))
+                .for_each(|p| p.locked = lock)
+        });
+    }
+
+    pub fn nudge(self, dx: f32, dy: f32) {
+        let sel = self.selection.get_untracked();
+        if sel.is_empty() {
+            return;
+        }
+        let zoom = self.cam.get_untracked().zoom;
+        self.checkpoint();
+        self.edit_each(&sel, |p, _| {
+            p.x += dx / zoom;
+            p.y += dy / zoom;
+        });
+    }
+
+    /// Whether an item's video plays now.
+    pub fn plays(self, p: &Placement) -> bool {
+        let base = match p.play {
+            Playback::On => true,
+            Playback::Off => false,
+            Playback::Default => self.store.with(|s| s.settings.wall_videos),
+        };
+        base != self.toggled.with(|t| t.contains(&p.uid))
+    }
+
+    /// Plays or pauses the selected videos (or the one under the pointer).
+    pub fn toggle_play(self) {
+        let mut uids = self.selection.get_untracked();
+        if uids.is_empty()
+            && let Some(h) = self.hover.get_untracked()
+        {
+            uids.push(h);
+        }
+        self.toggled.update(|t| {
+            for u in uids {
+                if !t.remove(&u) {
+                    t.insert(u);
+                }
+            }
+        });
+    }
+
+    pub fn set_names(self, mode: NameMode) {
+        self.store.update(|s| s.settings.names = mode);
+    }
+
+    /// Arranges the selection, or the whole wall when nothing is selected.
+    pub fn arrange(self, tool: Tool) {
+        let uids = self.targets();
+        let lib = self.library.get_untracked();
+        let mut chosen: Vec<Placement> = self.items.with_untracked(|i| {
+            i.iter()
+                .filter(|p| uids.contains(&p.uid) && !p.locked)
+                .cloned()
+                .collect()
+        });
+        if chosen.is_empty() {
+            return;
+        }
+        self.seed.with(|s| *s = s.wrapping_add(1));
+        let seed = self.seed.with(|s| *s);
+        if tool.is_layout() {
+            let order = self.arrange_order.get_untracked();
+            let media = |p: &Placement| lib.get(&p.media_id).cloned().unwrap_or_default();
+            match order {
+                Order::AsPlaced => {
+                    chosen.sort_by(|a, b| (a.y + a.x * 0.2).total_cmp(&(b.y + b.x * 0.2)))
+                }
+                Order::Name => chosen.sort_by_key(|p| media(p).name.to_lowercase()),
+                Order::Date => chosen.sort_by_key(|p| media(p).mtime),
+                Order::Kind => chosen.sort_by_key(|p| media(p).kind as u8),
+                Order::Size => chosen.sort_by(|a, b| b.w.total_cmp(&a.w)),
+                Order::Shuffle => {
+                    let mut rng = arrange::Rng::new(seed);
+                    for i in (1..chosen.len()).rev() {
+                        chosen.swap(i, (rng.next_u64() % (i as u64 + 1)) as usize);
+                    }
+                }
+            }
+        }
+        let boxes: Vec<Item> = chosen
+            .iter()
+            .map(|p| {
+                let m = lib.get(&p.media_id);
+                let (aspect, extra) = p.shape(m);
+                Item {
+                    r: p.rect(m),
+                    aspect,
+                    extra,
+                }
+            })
+            .collect();
+        let gap = 24.0 / self.cam.get_untracked().zoom.max(0.25);
+        let out = arrange::arrange(tool, &boxes, gap.min(40.0), seed);
+        let placed: HashMap<String, Item> = chosen.iter().map(|p| p.uid.clone()).zip(out).collect();
+        self.checkpoint();
+        self.edit(|items| {
+            for p in items.iter_mut() {
+                if let Some(b) = placed.get(&p.uid) {
+                    (p.x, p.y, p.w, p.rot) = (b.r.x, b.r.y, b.r.w, b.r.rot);
+                }
+            }
+        });
+    }
+
+    // The camera.
+
+    /// The part of the wall the floating panels leave in view, on screen.
+    pub fn visible(self) -> Rect {
+        let (w, h) = self.view_size.get_untracked();
+        let (sidebar, drawer) = self
+            .store
+            .with_untracked(|s| (s.settings.sidebar, s.settings.drawer));
+        let left = if sidebar { SIDEBAR_W + 16.0 } else { 0.0 };
+        let right = if drawer { DRAWER_W + 16.0 } else { 0.0 };
+        Rect {
+            x: left,
+            y: 56.0,
+            w: (w - left - right).max(80.0),
+            h: (h - 56.0 - 64.0).max(80.0),
+            rot: 0.0,
+        }
+    }
+
+    pub fn zoom_by(self, factor: f32) {
+        let (cx, cy) = self.visible().center();
+        self.cam.update(|c| c.zoom_about(factor, cx, cy));
+    }
+
+    pub fn zoom_to(self, zoom: f32) {
+        let z = self.cam.get_untracked().zoom;
+        self.zoom_by(zoom / z);
+    }
+
+    /// Shows all the items, or the selected ones.
+    pub fn fit(self, selection_only: bool) {
+        let lib = self.library.get_untracked();
+        let sel = self.selection.get_untracked();
+        let rects: Vec<Rect> = self.items.with_untracked(|i| {
+            i.iter()
+                .filter(|p| !selection_only || sel.contains(&p.uid))
+                .map(|p| p.rect(lib.get(&p.media_id)).bounds())
+                .collect()
+        });
+        let v = self.visible();
+        if let Some(bounds) = Rect::union(rects) {
+            let mut cam = Camera::fit(bounds, v.w, v.h, 40.0);
+            cam.tx += v.x;
+            cam.ty += v.y;
+            self.cam.set(cam);
+        }
+    }
+
+    // The viewer.
+
+    /// Opens the viewer on the selected items, the wall, or a drawer list.
+    pub fn open_viewer(self, ids: Vec<String>, index: usize, slideshow: bool) {
+        if ids.is_empty() {
+            return;
+        }
+        let index = index.min(ids.len() - 1);
+        self.viewer.set(Some(Viewer {
+            ids,
+            index,
+            slideshow,
+        }));
+    }
+
+    /// Opens the viewer on the wall's items in reading order, at the first selected.
+    pub fn view_wall(self, slideshow: bool) {
+        let mut items = self.items.get_untracked();
+        items.sort_by(|a, b| (a.y + a.x * 0.2).total_cmp(&(b.y + b.x * 0.2)));
+        let first = self.selection.get_untracked().first().cloned();
+        let index = first
+            .and_then(|u| items.iter().position(|p| p.uid == u))
+            .unwrap_or(0);
+        self.open_viewer(
+            items.into_iter().map(|p| p.media_id).collect(),
+            index,
+            slideshow,
+        );
+    }
+
+    pub fn viewer_step(self, by: isize) {
+        self.viewer.update(|v| {
+            if let Some(v) = v {
+                let n = v.ids.len() as isize;
+                v.index = ((v.index as isize + by).rem_euclid(n)) as usize;
+            }
+        });
+    }
+
+    pub fn close_viewer(self) {
+        self.viewer.set(None);
+    }
+
+    pub fn toggle_sidebar(self) {
+        self.store
+            .update(|s| s.settings.sidebar = !s.settings.sidebar);
+    }
+
+    pub fn toggle_drawer(self) {
+        self.store
+            .update(|s| s.settings.drawer = !s.settings.drawer);
+    }
+}
