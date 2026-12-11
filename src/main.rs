@@ -10,7 +10,10 @@ fn main() -> impl std::process::Termination {
         .collect();
     nsh_app_muro::set_launch_folders(folders);
     nsh_platform_macos::run_app(
-        nsh_platform_macos::AppSource::Rust(nsh_platform_macos::Root::of::<nsh_app_muro::App>()),
+        // The id names the app's data and cache folders.
+        nsh_platform_macos::AppSource::Rust(
+            nsh_platform_macos::Root::of::<nsh_app_muro::App>().app_id("dev.muro.nsh"),
+        ),
         nsh_platform_macos::AppOptions {
             title: "Muro".to_owned(),
             app_id: "dev.muro.nsh".to_owned(),

@@ -230,13 +230,17 @@ fn tile(
                 last_click.replace((id, now));
             }
         })
-        .child(
-            image(url)
-                .object_fit(ResizeMode::Cover)
-                .absolute()
-                .inset(px(0.0))
-                .pointer_events(PointerEvents::None),
-        )
+        // Built once there is a picture: a video waits for its poster.
+        .child(when(
+            move || !url().is_empty(),
+            move || {
+                image(url)
+                    .object_fit(ResizeMode::Cover)
+                    .absolute()
+                    .inset(px(0.0))
+                    .pointer_events(PointerEvents::None)
+            },
+        ))
         .child(when(
             move || {
                 media.with(|m| {

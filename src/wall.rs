@@ -554,11 +554,16 @@ fn picture(app: App, p: ReadSignal<Placement>, media: Memo<Option<Media>>) -> im
                 .pointer_events(PointerEvents::None)
                 .into_element()
         } else {
-            image(poster)
-                .object_fit(ResizeMode::Cover)
-                .flex_1()
-                .pointer_events(PointerEvents::None)
-                .into_element()
+            when(
+                move || !poster().is_empty(),
+                move || {
+                    image(poster)
+                        .object_fit(ResizeMode::Cover)
+                        .flex_1()
+                        .pointer_events(PointerEvents::None)
+                },
+            )
+            .into_element()
         }
     }))
 }
