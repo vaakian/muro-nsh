@@ -16,7 +16,8 @@ Text and icons on glass take the theme's foreground. Over photos and video (the 
 
 ## Tokens
 
-- Radius: control 8, bar 22, panel 18.
+- Radius: control 8, bar 22; panels `radius::PANEL`, the window's own corners (16.5, measured on macOS 27 for a window without a toolbar) less their 8 pt inset, so they are concentric with it.
+- The traffic lights sit at (18.5, 19): centered on the folded rail, and as far from the sidebar's side as from its top.
 - Icons: 24×24 SVGs drawn with `currentColor` at a 1.75 stroke (`src/ui/icons.rs`), 16 pt in controls.
 - Colors: the theme's `background`, `foreground`, `muted_foreground`, `primary`, `ring`; the polaroid's paper and the snapping guides' pink are the only colors of their own.
 

@@ -52,6 +52,9 @@ pub fn App() -> impl IntoElement {
     let mut bar = TitleBarOptions::default();
     bar.style = TitleBarStyle::Hidden;
     bar.height = Some(px(52.0));
+    // The traffic lights as far in from the panel's side as from its top:
+    // inside the sidebar's corner, and centered on the folded rail.
+    bar.controls_offset = Some(Point::new(px(18.5), px(19.0)));
     let mut attributes = WindowAttributes::default();
     attributes.title_bar = Some(bar);
     attributes.min_size = Some(Some(size(px(760.0), px(480.0))));
