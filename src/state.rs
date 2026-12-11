@@ -809,45 +809,95 @@ impl App {
 
     /// Puts media on the wall, centered at a canvas point or in view.
     pub fn place(self, ids: &[String], at: Option<(f32, f32)>) {
+        let lib = self.library.get_untracked();
+        let ids: Vec<&String> = ids.iter().filter(|id| lib.get(id).is_some()).collect();
         if ids.is_empty() {
             return;
         }
         let cam = self.cam.get_untracked();
-        let (cx, cy) = at.unwrap_or_else(|| {
-            let (x, y) = self.visible().center();
-            cam.to_world(x, y)
-        });
         let frame = self.store.with_untracked(|s| s.settings.frame);
-        let width = 280.0 / cam.zoom;
-        let lib = self.library.get_untracked();
-        self.checkpoint();
         let mut z = self.top_z();
-        let mut uids = Vec::new();
-        self.store.update(|s| {
-            let mut placed = Vec::new();
-            for (i, id) in ids.iter().enumerate() {
-                let Some(m) = lib.get(id) else { continue };
+        // New items at a size of their own on the wall: videos larger.
+        let mut placed: Vec<Placement> = ids
+            .iter()
+            .map(|id| {
+                let m = lib.get(id);
                 z += 1;
-                let mut p = Placement {
-                    uid: s.new_id("p"),
-                    media_id: id.clone(),
-                    w: width,
+                Placement {
+                    media_id: (*id).clone(),
+                    w: if m.is_some_and(|m| m.kind == Kind::Video) {
+                        400.0
+                    } else {
+                        300.0
+                    },
                     z,
                     frame,
                     ..Placement::default()
-                };
-                let h = p.height(Some(m));
-                let step = 28.0 / cam.zoom * i as f32;
-                p.x = cx - width / 2.0 + step;
-                p.y = cy - h / 2.0 + step;
+                }
+            })
+            .collect();
+        // Several at once lie in a masonry, not on top of each other.
+        let mut boxes: Vec<Item> = placed
+            .iter()
+            .map(|p| {
+                let m = lib.get(&p.media_id);
+                let (aspect, extra) = p.shape(m);
+                Item {
+                    r: p.rect(m),
+                    aspect,
+                    extra,
+                }
+            })
+            .collect();
+        if boxes.len() > 1 {
+            boxes = arrange::arrange(Tool::Masonry, &boxes, 24.0, self.seed.with(|s| *s));
+        }
+        let Some(group) = Rect::union(boxes.iter().map(|b| b.r.bounds())) else {
+            return;
+        };
+        // Where a drop says, else beside what the wall has, else mid-view.
+        let others: Vec<Rect> = self.items.with_untracked(|items| {
+            items
+                .iter()
+                .map(|p| p.rect(lib.get(&p.media_id)).bounds())
+                .collect()
+        });
+        let (cx, cy) = match (at, Rect::union(others)) {
+            (Some(at), _) => at,
+            (None, Some(wall)) => (
+                wall.x + wall.w + 80.0 + group.w / 2.0,
+                wall.y + wall.h / 2.0,
+            ),
+            (None, None) => {
+                let (x, y) = self.visible().center();
+                cam.to_world(x, y)
+            }
+        };
+        let (dx, dy) = (
+            cx - (group.x + group.w / 2.0),
+            cy - (group.y + group.h / 2.0),
+        );
+        self.checkpoint();
+        self.animate();
+        let mut uids = Vec::new();
+        self.store.update(|s| {
+            for (p, b) in placed.iter_mut().zip(&boxes) {
+                p.uid = s.new_id("p");
+                (p.x, p.y, p.w) = (b.r.x + dx, b.r.y + dy, b.r.w);
                 uids.push(p.uid.clone());
-                placed.push(p);
             }
             if let Some(b) = s.board_mut() {
                 b.items.extend(placed);
             }
         });
         self.selection.set(uids);
+        // Out of view: the camera backs off to show the whole wall.
+        let v = self.visible();
+        let (x0, y0) = cam.to_screen(group.x + dx, group.y + dy);
+        let (x1, y1) = cam.to_screen(group.x + group.w + dx, group.y + group.h + dy);
+        if x0 < v.x || y0 < v.y || x1 > v.x + v.w || y1 > v.y + v.h {
+            self.fit(false);
+        }
     }
 
     /// Puts media on the wall at a point of the window, if the wall is there.
