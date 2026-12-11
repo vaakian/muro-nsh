@@ -9,10 +9,8 @@ use nsh_core::{
 
 use crate::{
     drawer::source_name,
-    model::{Frame, NameMode},
     state::{App, Source, app},
     ui::{self, Icon},
-    wall::wall_videos_item,
 };
 
 pub fn sidebar() -> View {
@@ -127,7 +125,7 @@ pub fn sidebar() -> View {
                 })))
                 .child(
                     ui::icon_button(Icon::More, "Settings", Some("mod+,")).on_press(move || {
-                        let _ = popup_menu(settings_items(app));
+                        app.prefs.set(true);
                     }),
                 ),
         )
@@ -216,38 +214,4 @@ fn confirm_delete(app: App, id: String) {
             app.delete_board(&id);
         }
     });
-}
-
-/// The settings, as the system's menu.
-pub fn settings_items(app: App) -> Vec<MenuItem> {
-    let settings = app.store.with_untracked(|s| s.settings.clone());
-    vec![
-        MenuItem::submenu(
-            "Names",
-            NameMode::ALL.map(|n| {
-                MenuItem::new(n.name())
-                    .checked(settings.names == n)
-                    .on_select(move || app.set_names(n))
-            }),
-        ),
-        MenuItem::submenu(
-            "Frame of New Items",
-            Frame::ALL.map(|f| {
-                MenuItem::new(f.name())
-                    .checked(settings.frame == f)
-                    .on_select(move || app.store.update(|s| s.settings.frame = f))
-            }),
-        ),
-        wall_videos_item(app),
-        MenuItem::separator(),
-        MenuItem::new("Slideshow Every 3 Seconds")
-            .checked(settings.slideshow_secs == 3.0)
-            .on_select(move || app.store.update(|s| s.settings.slideshow_secs = 3.0)),
-        MenuItem::new("Slideshow Every 5 Seconds")
-            .checked(settings.slideshow_secs == 5.0)
-            .on_select(move || app.store.update(|s| s.settings.slideshow_secs = 5.0)),
-        MenuItem::new("Slideshow Every 8 Seconds")
-            .checked(settings.slideshow_secs == 8.0)
-            .on_select(move || app.store.update(|s| s.settings.slideshow_secs = 8.0)),
-    ]
 }

@@ -185,3 +185,28 @@ fn the_viewer_opens_steps_and_closes() -> Result<(), String> {
     app.wait_for_gone("label:Next", Duration::from_secs(2))?;
     Ok(())
 }
+
+#[test]
+fn settings_open_change_and_close() -> Result<(), String> {
+    let mut app = start();
+    app.wait_for("My Wall")?;
+    app.press("label:Settings")?;
+    app.wait_for("Snap to other items")?;
+    app.wait_for("Library folders")?;
+    // A choice takes effect at once: names show always.
+    app.press("label:Always")?;
+    app.press_key("escape")?;
+    app.wait_for_gone("Snap to other items", Duration::from_secs(2))?;
+    Ok(())
+}
+
+#[test]
+fn the_sidebar_folds_to_a_rail_and_back() -> Result<(), String> {
+    let mut app = start();
+    app.wait_for("My Wall")?;
+    app.press("label:Hide Sidebar")?;
+    app.wait_for("label:Show Sidebar")?;
+    app.press("label:Show Sidebar")?;
+    app.wait_for("label:Hide Sidebar")?;
+    Ok(())
+}

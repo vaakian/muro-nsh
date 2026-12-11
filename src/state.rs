@@ -194,6 +194,8 @@ pub struct App {
     pub guides: Signal<Vec<arrange::Guide>>,
     /// Space is held: drags pan the wall.
     pub space_held: Signal<bool>,
+    /// The Settings sheet is open.
+    pub prefs: Signal<bool>,
     /// The wall, given the keyboard focus when pressed, so Space's press
     /// and release reach the window's root.
     pub wall_ref: ElementRef,
@@ -255,6 +257,7 @@ impl App {
             guides: signal(Vec::new()),
             space_held: signal(false),
             wall_ref: element_ref(),
+            prefs: signal(false),
             space_panned: stored(false),
             clipboard: stored(Vec::new()),
             history: stored(HashMap::new()),
@@ -1025,6 +1028,13 @@ impl App {
         });
     }
 
+    /// Whether videos play on walls by default; items follow it again.
+    pub fn set_wall_videos(self, on: bool) {
+        self.store.update(|s| s.settings.wall_videos = on);
+        self.toggled.set(Default::default());
+        self.edit(|items| items.iter_mut().for_each(|p| p.play = Playback::Default));
+    }
+
     pub fn set_names(self, mode: NameMode) {
         self.store.update(|s| s.settings.names = mode);
     }
@@ -1097,7 +1107,11 @@ impl App {
         let (sidebar, drawer) = self
             .store
             .with_untracked(|s| (s.settings.sidebar, s.settings.drawer));
-        let left = if sidebar { SIDEBAR_W + 16.0 } else { 0.0 };
+        let left = if sidebar {
+            SIDEBAR_W + 16.0
+        } else {
+            crate::settings::RAIL_W + 16.0
+        };
         let right = if drawer { DRAWER_W + 16.0 } else { 0.0 };
         Rect {
             x: left,

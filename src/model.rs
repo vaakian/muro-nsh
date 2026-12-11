@@ -298,6 +298,27 @@ impl NameMode {
     }
 }
 
+/// Light, dark, or the system's appearance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Look {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Look {
+    pub const ALL: [Look; 3] = [Look::System, Look::Light, Look::Dark];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Look::System => "System",
+            Look::Light => "Light",
+            Look::Dark => "Dark",
+        }
+    }
+}
+
 /// The app's settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -311,6 +332,7 @@ pub struct Settings {
     pub sidebar: bool,
     pub drawer: bool,
     pub slideshow_secs: f32,
+    pub look: Look,
 }
 
 impl Default for Settings {
@@ -324,6 +346,7 @@ impl Default for Settings {
             sidebar: true,
             drawer: true,
             slideshow_secs: 4.0,
+            look: Look::System,
         }
     }
 }

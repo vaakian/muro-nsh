@@ -13,9 +13,7 @@ use nsh_core::{
 use crate::{
     arrange::{Rect, Tool},
     library::duration_label,
-    model::{
-        Frame, Kind, Media, NameMode, POLAROID_BOTTOM, POLAROID_PAD, Placement, Playback, url_path,
-    },
+    model::{Frame, Kind, Media, NameMode, POLAROID_BOTTOM, POLAROID_PAD, Placement, url_path},
     state::{App, Order, app},
     ui::{self, Icon, motion},
 };
@@ -1098,19 +1096,6 @@ fn arrange_popover(app: App) -> impl IntoElement {
                 .child(when(move || app.selection.with(|s| s.len() >= 2), move || group("Align", &Tool::ALIGN)))
                 .child(ui::caption("Tools work on the selection, or on the whole wall when nothing is selected. ⌘Z undoes.")),
         )
-}
-
-/// The play state the wall's videos follow by default, for the settings.
-pub fn wall_videos_item(app: App) -> MenuItem {
-    let on = app.store.with_untracked(|s| s.settings.wall_videos);
-    MenuItem::new("Play Videos on Walls")
-        .checked(on)
-        .on_select(move || {
-            app.store
-                .update(|s| s.settings.wall_videos = !s.settings.wall_videos);
-            app.toggled.set(Default::default());
-            app.edit(|items| items.iter_mut().for_each(|p| p.play = Playback::Default));
-        })
 }
 
 /// The time a video lasts, for badges.

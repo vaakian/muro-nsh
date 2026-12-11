@@ -8,6 +8,7 @@ pub mod arrange;
 mod drawer;
 pub mod library;
 pub mod model;
+mod settings;
 mod sidebar;
 mod state;
 mod thumbs;
@@ -60,6 +61,15 @@ pub fn App() -> impl IntoElement {
 fn shell(app: State) -> impl IntoElement {
     application_menu(app);
     keys(app);
+    // The appearance chosen in Settings.
+    let look = computed(move || app.store.with(|s| s.settings.look));
+    effect(move || {
+        set_color_scheme(match look.get() {
+            crate::model::Look::System => nsh_core::platform::Appearance::System,
+            crate::model::Look::Light => nsh_core::platform::Appearance::Light,
+            crate::model::Look::Dark => nsh_core::platform::Appearance::Dark,
+        })
+    });
     let sidebar_on = computed(move || app.store.with(|s| s.settings.sidebar));
     let drawer_on = computed(move || app.store.with(|s| s.settings.drawer));
     let has_selection = computed(move || app.selection.with(|s| !s.is_empty()));
@@ -67,7 +77,7 @@ fn shell(app: State) -> impl IntoElement {
         if sidebar_on.get() {
             SIDEBAR_W + 16.0
         } else {
-            0.0
+            settings::RAIL_W + 16.0
         }
     };
     let right = move || {
@@ -113,7 +123,7 @@ fn shell(app: State) -> impl IntoElement {
             view()
                 .absolute()
                 .top(px(0.0))
-                .left(move || px(left() + if sidebar_on.get() { 0.0 } else { 78.0 }))
+                .left(move || px(left()))
                 .right(move || px(right()))
                 .h(px(52.0))
                 .flex_row()
@@ -121,13 +131,6 @@ fn shell(app: State) -> impl IntoElement {
                 .gap(px(8.0))
                 .px(px(12.0))
                 .window_drag(true)
-                .child(when(
-                    move || !sidebar_on.get(),
-                    move || {
-                        ui::icon_button(Icon::Sidebar, "Show Sidebar", Some("mod+\\"))
-                            .on_press(move || app.toggle_sidebar())
-                    },
-                ))
                 .child(
                     text(move || SharedString::from(app.board_name()))
                         .text_size(px(15.0))
@@ -189,25 +192,18 @@ fn shell(app: State) -> impl IntoElement {
                 .pointer_events(PointerEvents::BoxNone)
                 .child(wall::tool_bar(app)),
         )
+        // The sidebar, or folded, a rail of the walls' covers under the
+        // window's controls. Only the one shown is built.
         .child(
             view()
                 .absolute()
                 .top(px(8.0))
                 .bottom(px(8.0))
                 .left(px(8.0))
-                .opacity(move || if sidebar_on.get() { 1.0_f32 } else { 0.0 })
-                .translate_x(move || px(if sidebar_on.get() { 0.0 } else { -24.0 }))
-                .transition()
-                .duration(motion::BASE)
-                .ease_out()
-                .pointer_events(move || {
-                    if sidebar_on.get() {
-                        PointerEvents::Auto
-                    } else {
-                        PointerEvents::None
-                    }
-                })
-                .child(sidebar::sidebar().flex_1()),
+                .child(
+                    when(sidebar_on, || sidebar::sidebar().flex_1())
+                        .otherwise(|| settings::rail().flex_1()),
+                ),
         )
         .child(
             view()
@@ -229,6 +225,7 @@ fn shell(app: State) -> impl IntoElement {
                 })
                 .child(drawer::drawer().flex_1()),
         )
+        .child(when(move || app.prefs.get(), settings::settings_sheet))
         .child(when(
             move || app.carry.with(Option::is_some),
             move || carry_ghost(app),
@@ -292,6 +289,9 @@ fn application_menu(app: State) {
                     MenuItem::new("Add Folder…")
                         .shortcut("mod+o")
                         .on_select(move || app.ask_for_folders()),
+                    MenuItem::new("Settings…")
+                        .shortcut("mod+,")
+                        .on_select(move || app.prefs.set(true)),
                     MenuItem::new("Rescan Library")
                         .shortcut("mod+r")
                         .on_select(move || app.rescan()),
@@ -421,7 +421,9 @@ fn keys(app: State) {
     bind(
         "escape",
         Box::new(move |a| {
-            if viewing(a) {
+            if a.prefs.get_untracked() {
+                a.prefs.set(false)
+            } else if viewing(a) {
                 a.close_viewer()
             } else {
                 a.selection.set(Vec::new())

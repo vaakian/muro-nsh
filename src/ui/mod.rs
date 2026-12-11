@@ -267,3 +267,94 @@ pub fn caption(label: impl IntoReactive<SharedString>) -> Text {
         .text_xs()
         .text_color(move || theme().muted_foreground)
 }
+
+/// A row of choices, one of them on: the system's segmented control.
+pub fn segmented<T: Copy + PartialEq + 'static>(
+    options: Vec<(T, String)>,
+    current: impl Fn() -> T + Copy + 'static,
+    choose: impl Fn(T) + Copy + 'static,
+) -> View {
+    view()
+        .flex_row()
+        .p(px(2.0))
+        .gap(px(2.0))
+        .rounded(px(radius::CONTROL))
+        .bg(move || theme().foreground.opacity(0.07))
+        .children(options.into_iter().map(move |(value, label)| {
+            button()
+                .h(px(24.0))
+                .px(px(10.0))
+                .items_center()
+                .justify_center()
+                .rounded(px(radius::CONTROL - 2.0))
+                .selected(move || current() == value)
+                .accessibility_label(label.clone())
+                .transition()
+                .duration(motion::FAST)
+                .ease_out()
+                .hover(|s| s.bg(move || theme().foreground.opacity(0.06)))
+                .selected_style(|s| s.bg(move || theme().background).shadow_sm())
+                .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
+                .on_press(move || choose(value))
+                .child(text(label).text_xs().font_weight(FontWeight::MEDIUM))
+        }))
+}
+
+/// A switch, the system's on/off control.
+pub fn toggle(
+    label: &str,
+    on: impl Fn() -> bool + 'static,
+    set: impl Fn(bool) + 'static,
+) -> nsh_base::SwitchElement {
+    nsh_base::switch()
+        .checked(on)
+        .accessibility_label(label.to_owned())
+        .on_change(move |v: &bool| set(*v))
+}
+
+/// A group of settings rows on a card, under a title.
+pub fn settings_group(title: &'static str, rows: Vec<AnyElement>) -> View {
+    let n = rows.len();
+    view()
+        .gap(px(6.0))
+        .child(
+            text(title)
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().muted_foreground)
+                .px(px(4.0)),
+        )
+        .child(
+            view()
+                .rounded(px(12.0))
+                .bg(move || theme().foreground.opacity(0.045))
+                .border_1()
+                .border_color(move || theme().foreground.opacity(0.06))
+                .children(rows.into_iter().enumerate().map(move |(i, row)| {
+                    view()
+                        .when(i + 1 < n, |v| {
+                            v.border_b(px(1.0))
+                                .border_color(move || theme().foreground.opacity(0.06))
+                        })
+                        .child(row)
+                })),
+        )
+}
+
+/// A settings row: what it sets on the left, its control on the right.
+pub fn setting_row(
+    label: impl IntoReactive<SharedString>,
+    control: impl IntoElement,
+) -> AnyElement {
+    view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(12.0))
+        .min_h(px(40.0))
+        .px(px(12.0))
+        .py(px(6.0))
+        .child(text(label).text_sm())
+        .child(control)
+        .into_element()
+}
