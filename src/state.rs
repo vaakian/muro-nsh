@@ -194,6 +194,8 @@ pub struct App {
     pub guides: Signal<Vec<arrange::Guide>>,
     /// Space is held: drags pan the wall.
     pub space_held: Signal<bool>,
+    /// The command palette is open.
+    pub palette: Signal<bool>,
     /// The Settings sheet is open.
     pub prefs: Signal<bool>,
     /// The wall, given the keyboard focus when pressed, so Space's press
@@ -258,6 +260,7 @@ impl App {
             space_held: signal(false),
             wall_ref: element_ref(),
             prefs: signal(false),
+            palette: signal(false),
             space_panned: stored(false),
             clipboard: stored(Vec::new()),
             history: stored(HashMap::new()),

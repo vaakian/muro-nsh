@@ -210,3 +210,17 @@ fn the_sidebar_folds_to_a_rail_and_back() -> Result<(), String> {
     app.wait_for("label:Hide Sidebar")?;
     Ok(())
 }
+
+#[test]
+fn the_palette_finds_and_runs_a_command() -> Result<(), String> {
+    let mut app = start();
+    app.wait_for("My Wall")?;
+    app.press("label:Commands")?;
+    app.wait_for("label:Command")?;
+    app.type_text("label:Command", "new wall")?;
+    app.wait_for("label:New Wall >> nth=1")?;
+    app.press_key("enter")?;
+    app.wait_for("Wall 2")?;
+    app.wait_for_gone("label:Command", Duration::from_secs(2))?;
+    Ok(())
+}

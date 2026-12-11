@@ -8,6 +8,7 @@ pub mod arrange;
 mod drawer;
 pub mod library;
 pub mod model;
+mod palette;
 mod settings;
 mod sidebar;
 mod state;
@@ -154,6 +155,10 @@ fn shell(app: State) -> impl IntoElement {
                                 .on_press(move || app.toggle_sidebar())
                         }))
                         .child(
+                            ui::icon_button(Icon::Search, "Commands", Some("mod+k"))
+                                .on_press(move || app.palette.set(true)),
+                        )
+                        .child(
                             ui::icon_button(Icon::Present, "Present", Some("p"))
                                 .disabled(move || app.items.with(Vec::is_empty))
                                 .on_press(move || app.view_wall(true)),
@@ -226,6 +231,7 @@ fn shell(app: State) -> impl IntoElement {
                 .child(drawer::drawer().flex_1()),
         )
         .child(when(move || app.prefs.get(), settings::settings_sheet))
+        .child(when(move || app.palette.get(), palette::palette))
         .child(when(
             move || app.carry.with(Option::is_some),
             move || carry_ghost(app),
@@ -289,6 +295,9 @@ fn application_menu(app: State) {
                     MenuItem::new("Add Folder…")
                         .shortcut("mod+o")
                         .on_select(move || app.ask_for_folders()),
+                    MenuItem::new("Command Palette…")
+                        .shortcut("mod+k")
+                        .on_select(move || app.palette.update(|p| *p = !*p)),
                     MenuItem::new("Settings…")
                         .shortcut("mod+,")
                         .on_select(move || app.prefs.set(true)),
@@ -421,7 +430,9 @@ fn keys(app: State) {
     bind(
         "escape",
         Box::new(move |a| {
-            if a.prefs.get_untracked() {
+            if a.palette.get_untracked() {
+                a.palette.set(false)
+            } else if a.prefs.get_untracked() {
                 a.prefs.set(false)
             } else if viewing(a) {
                 a.close_viewer()
