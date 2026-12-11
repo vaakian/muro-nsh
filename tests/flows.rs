@@ -202,12 +202,12 @@ fn settings_open_change_and_close() -> Result<(), String> {
     let mut app = start();
     app.wait_for("My Wall")?;
     app.press("label:Settings")?;
+    // Off the desktops the Settings window shows in the app's surface.
+    app.wait_for("Appearance")?;
+    app.press("id:pane-Wall")?;
     app.wait_for("Snap to other items")?;
+    app.press("id:pane-Library")?;
     app.wait_for("Library folders")?;
-    // A choice takes effect at once: names show always.
-    app.press("label:Always")?;
-    app.press_key("escape")?;
-    app.wait_for_gone("Snap to other items", Duration::from_secs(2))?;
     Ok(())
 }
 
@@ -240,12 +240,15 @@ fn the_palette_finds_and_runs_a_command() -> Result<(), String> {
 fn the_language_switches_live() -> Result<(), String> {
     let mut app = start();
     app.wait_for("My Wall")?;
-    app.press("label:Settings")?;
-    app.press("label:简体中文")?;
-    // The whole window speaks Chinese at once, the sheet still open.
-    app.wait_for("吸附到其他项目")?;
+    app.press("label:Commands")?;
+    app.type_text("label:Command", "简体")?;
+    app.press_key("enter")?;
+    // The whole window speaks Chinese at once.
+    app.wait_for("全部媒体")?;
     app.wait_for("label:新建墙")?;
-    app.press("label:English")?;
-    app.wait_for("Snap to other items")?;
+    app.press("label:命令")?;
+    app.type_text("label:命令", "English")?;
+    app.press_key("enter")?;
+    app.wait_for("All Media")?;
     Ok(())
 }

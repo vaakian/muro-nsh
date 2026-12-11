@@ -11,6 +11,7 @@ mod i18n;
 pub mod library;
 pub mod model;
 mod palette;
+mod prefs;
 mod settings;
 mod sidebar;
 mod state;
@@ -67,10 +68,15 @@ pub fn App() -> impl IntoElement {
                     .with(|s| s.settings.language)
                     .resolve(nsh_core::element::locale().as_str())
             });
-            dynamic(move || {
-                i18n::set(lang.get());
-                untracked(|| shell(app)).into_element()
-            })
+            view()
+                .flex_1()
+                .child(dynamic(move || {
+                    i18n::set(lang.get());
+                    untracked(|| shell(app)).into_element()
+                }))
+                // Settings keep a window of their own, outside what a
+                // change of language builds again.
+                .child(prefs::settings_window(app))
         })
 }
 
@@ -264,7 +270,6 @@ fn shell(app: State) -> impl IntoElement {
                     )
             },
         ))
-        .child(when(move || app.prefs.get(), settings::settings_sheet))
         .child(when(move || app.palette.get(), palette::palette))
         .child(when(
             move || app.carry.with(Option::is_some),
@@ -486,8 +491,6 @@ fn keys(app: State) {
         Box::new(move |a| {
             if a.palette.get_untracked() {
                 a.palette.set(false)
-            } else if a.prefs.get_untracked() {
-                a.prefs.set(false)
             } else if viewing(a) {
                 a.close_viewer()
             } else {

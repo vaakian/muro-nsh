@@ -179,5 +179,11 @@
   "Rotate Right 15° (R)": "向右旋转 15°",
   "Present the wall": "演示这面墙",
   "Move without snapping: hold ⌘": "按住 ⌘ 拖动可不吸附",
-  "Plays on walls": "在墙上播放"
+  "Plays on walls": "在墙上播放",
+  "General": "通用",
+  "Items": "项目",
+  "Arranging": "排列",
+  "Hold ⌘ while dragging to move without snapping.": "拖移时按住 ⌘ 可不吸附。",
+  "Rescan": "重新扫描",
+  "Language: {lang}": "语言：{lang}"
 }

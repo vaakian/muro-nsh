@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use nsh_base::theme;
-use nsh_core::{animation::MotionPreset, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     arrange::Rng,
@@ -68,7 +68,7 @@ pub fn viewer() -> impl IntoElement {
         .inset(px(0.0))
         .z_index(100)
         .bg(AdaptiveColor::rgb(0x000000, 0x000000).opacity(0.96))
-        .bind_motion(&motion().entering(MotionPreset::ZoomIn))
+        .bind_motion(&motion().entering(ui::motion::appear(180.0)))
         .child(view().absolute().inset(px(0.0)).child(dynamic(move || {
             let Some(m) = media.get() else {
                 return view().into_element();
@@ -277,7 +277,7 @@ fn stage(app: App, m: Media, slideshow: bool) -> View {
         .pt(px(76.0))
         .pb(px(64.0))
         .px(px(80.0))
-        .bind_motion(&motion().entering(MotionPreset::FadeIn))
+        .bind_motion(&motion().entering(ui::motion::fade(140.0)))
         .key(m.id.clone())
         .text_color(move || theme().foreground);
     if m.kind == Kind::Video {

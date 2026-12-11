@@ -13,13 +13,34 @@ use crate::i18n::tr;
 /// Motion tokens, in milliseconds.
 pub mod motion {
     /// A hover wash, a color.
-    pub const INSTANT: f32 = 120.0;
+    pub const INSTANT: f32 = 90.0;
     /// A press, a control's state.
-    pub const FAST: f32 = 180.0;
+    pub const FAST: f32 = 130.0;
     /// Moving into place: a selection, a glyph swap.
-    pub const BASE: f32 = 240.0;
+    pub const BASE: f32 = 170.0;
     /// Reveals: a panel opening.
-    pub const SLOW: f32 = 360.0;
+    pub const SLOW: f32 = 220.0;
+
+    use nsh_core::animation::{Easing, KeyframeTiming, MotionChannel, MotionSpec};
+
+    fn timing(ms: f32) -> KeyframeTiming {
+        let mut t = KeyframeTiming::default();
+        t.duration_ms = ms;
+        t.easing = Easing::EaseOut;
+        t
+    }
+
+    /// A sheet or panel coming in: a quick fade from a hair smaller.
+    pub fn appear(ms: f32) -> MotionSpec {
+        MotionSpec::new(timing(ms))
+            .values(MotionChannel::Opacity, [0.0, 1.0])
+            .values(MotionChannel::Scale, [0.97, 1.0])
+    }
+
+    /// A fade in, for backdrops and pictures.
+    pub fn fade(ms: f32) -> MotionSpec {
+        MotionSpec::new(timing(ms)).values(MotionChannel::Opacity, [0.0, 1.0])
+    }
 }
 
 /// Corner radii.
@@ -77,10 +98,7 @@ fn feedback(b: ButtonElement) -> ButtonElement {
         .active(|s| s.scale(0.95).bg(move || theme().foreground.opacity(0.14)))
         .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
         .disabled_style(|s| s.opacity(0.35))
-        .selected_style(|s| {
-            s.bg(move || theme().primary.opacity(0.16))
-                .text_color(move || theme().primary)
-        })
+        .selected_style(|s| s.bg(move || theme().foreground.opacity(0.14)))
 }
 
 /// A square button with an icon, named for screen readers and the hint.
@@ -88,7 +106,8 @@ pub fn icon_button(i: Icon, label: &str, keys: Option<&str>) -> ButtonElement {
     feedback(button())
         .accessibility_label(tr(label))
         .size(px(30.0))
-        .rounded(px(radius::CONTROL))
+        // Round, as the system's toolbar buttons: concentric with a bar's capsule.
+        .rounded_full()
         .items_center()
         .justify_center()
         .text_color(move || theme().foreground)
@@ -297,7 +316,14 @@ pub fn segmented<T: Copy + PartialEq + 'static>(
                 .duration(motion::FAST)
                 .ease_out()
                 .hover(|s| s.bg(move || theme().foreground.opacity(0.06)))
-                .selected_style(|s| s.bg(move || theme().background).shadow_sm())
+                // White in light; in dark, a white wash rather than black.
+                .selected_style(|s| {
+                    s.bg(AdaptiveColor::new(
+                        nsh_core::color::hsla(0.0, 0.0, 1.0, 1.0),
+                        nsh_core::color::hsla(0.0, 0.0, 1.0, 0.18),
+                    ))
+                    .shadow_sm()
+                })
                 .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
                 .on_press(move || choose(value))
                 .child(text(label).text_xs().font_weight(FontWeight::MEDIUM))
@@ -323,51 +349,4 @@ pub fn toggle(
         .checked(on)
         .accessibility_label(label.into())
         .on_change(move |v: &bool| set(*v))
-}
-
-/// A group of settings rows on a card, under a title.
-pub fn settings_group(title: &'static str, rows: Vec<AnyElement>) -> View {
-    let n = rows.len();
-    view()
-        .gap(px(6.0))
-        .child(
-            text(tr(title))
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().muted_foreground)
-                .px(px(4.0)),
-        )
-        .child(
-            view()
-                .rounded(px(12.0))
-                .bg(move || theme().foreground.opacity(0.045))
-                .border_1()
-                .border_color(move || theme().foreground.opacity(0.06))
-                .children(rows.into_iter().enumerate().map(move |(i, row)| {
-                    view()
-                        .when(i + 1 < n, |v| {
-                            v.border_b(px(1.0))
-                                .border_color(move || theme().foreground.opacity(0.06))
-                        })
-                        .child(row)
-                })),
-        )
-}
-
-/// A settings row: what it sets on the left, its control on the right.
-pub fn setting_row(
-    label: impl IntoReactive<SharedString>,
-    control: impl IntoElement,
-) -> AnyElement {
-    view()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap(px(12.0))
-        .min_h(px(40.0))
-        .px(px(12.0))
-        .py(px(6.0))
-        .child(text(label).text_sm())
-        .child(control)
-        .into_element()
 }

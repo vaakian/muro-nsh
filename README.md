@@ -10,7 +10,7 @@ A wall for your photos and videos on macOS, built with [Native Shell](https://gi
 - A library drawer of the folders you add: search, sort, favorites, a ✓ on what is on the wall; drag pictures onto the wall or drop files from Finder. Thumbnails are cached on disk.
 - Videos and GIFs play on the wall; hover a selected video to hear it.
 - A full-screen viewer with zoom and pan, a filmstrip and a slideshow with Ken Burns motion.
-- A command palette (⌘K), a Settings sheet (⌘,) and a sidebar that folds to a rail.
+- A command palette (⌘K), a Settings window (⌘,) and a sidebar that folds to a rail.
 - English and 简体中文, switching live. Light, dark or the system's appearance.
 - Liquid Glass panels and bars, the system's menus, and nothing drawn by a web view.
 

@@ -7,12 +7,13 @@
 - Snapping guides: items meet each other's edges and centers while dragged; hold ⌘ to move freely.
 - Pan with Space-drag or the middle button; a tap of Space still plays or pauses.
 - A dot grid on the wall.
-- The Settings sheet (⌘,): language, appearance, names, the frame of new items, snapping, the dot grid, videos on walls, slideshow timing, library folders and the thumbnail cache.
+- A Settings window (⌘,), as Mac apps have, with General, Wall and Library tabs: language, appearance, names, the frame of new items, snapping, the dot grid, videos on walls, slideshow timing, library folders and the thumbnail cache.
 - The sidebar folds to a rail of wall covers and library icons (⌘\).
 - The command palette (⌘K), with a button in the header.
 - The viewer zooms and pans (pinch, ⌘-scroll, double-click, = − 0), shows a filmstrip, and drifts slowly in a slideshow (Ken Burns).
 - HDR photos in the viewer: a gain map (Apple's or ISO 21496-1's) or PQ and HLG colors show in high dynamic range, marked HDR.
-- English and 简体中文, following the system or chosen in Settings, switching live.
+- English and 简体中文, following the system or chosen in Settings or the palette, switching live.
+- Snappier motion throughout; round icon buttons; a wider rail that holds the window's buttons.
 - Items glide into place after arranging, undo and redo, fitting and menu edits, never after a drag.
 
 ## v0.1.0

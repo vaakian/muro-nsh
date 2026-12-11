@@ -130,6 +130,14 @@ pub fn commands(app: App) -> Vec<Command> {
             move |a| a.set_names(n),
         ));
     }
+    for l in crate::i18n::LangPref::ALL {
+        out.push(cmd(
+            "App",
+            trf("Language: {lang}", &[("lang", &l.name())]),
+            None,
+            move |a| a.store.update(|s| s.settings.language = l),
+        ));
+    }
     for t in Tool::LAYOUTS
         .into_iter()
         .chain(Tool::TIDY)
@@ -218,6 +226,8 @@ pub fn palette() -> impl IntoElement {
     on_key_with("down", options.clone(), move |_| step(1));
     on_key_with("up", options, move |_| step(-1));
     nsh_base::dialog()
+        // Not the phone's slide up from the bottom: it comes in with its own quick fade.
+        .animation(nsh_core::ModalAnimation::None)
         .label(tr("Commands"))
         .on_cancel(move || app.palette.set(false))
         .child(
@@ -235,6 +245,7 @@ pub fn palette() -> impl IntoElement {
                 .child(
                     ui::glass_panel()
                         .w(px(560.0))
+                        .bind_motion(&motion().entering(ui::motion::appear(140.0)))
                         .shadow_2xl()
                         .child(
                             view()

@@ -47,6 +47,10 @@ pub enum Icon {
     Grid,
     Shuffle,
     Name,
+    /// Settings in general.
+    Gear,
+    /// A pop-up button's mark.
+    UpDown,
 }
 
 impl Icon {
@@ -158,6 +162,10 @@ impl Icon {
             Icon::Present => svg!(
                 r#"<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21l4-4 4 4M10 8l4 2-4 2z"/>"#
             ),
+            Icon::Gear => svg!(
+                r#"<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>"#
+            ),
+            Icon::UpDown => svg!(r#"<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>"#),
             Icon::Sort => svg!(r#"<path d="M3 6h18M6 12h12M10 18h4"/>"#),
             Icon::Grid => svg!(
                 r#"<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>"#

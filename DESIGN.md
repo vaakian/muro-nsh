@@ -7,8 +7,10 @@ Muro (NSH) aims to look and behave like a Mac app of macOS 26 and later: the wal
 | Surface | Made with | Where |
 | --- | --- | --- |
 | Bar | `ui::glass_bar()`: a capsule, `GlassEffect::Regular` over a 24 pt blur | The header's tools, the selection bar, the tool bar, the viewer's controls and filmstrip |
-| Panel | `ui::glass_panel()`: radius 18, the same glass | The sidebar, the rail, the library drawer, the Arrange popover, Settings, the palette |
-| Card | `ui::settings_group()`: a 4.5% wash of the text color | Rows in Settings |
+| Panel | `ui::glass_panel()`: radius 18, the same glass | The sidebar, the rail, the library drawer, the Arrange popover, the palette |
+| Settings window | Opaque, `src/prefs.rs`: a unified title and tab bar over grouped forms (white cards in light, lifted ones in dark) | ⌘, |
+
+Settings are not glass: they keep a window of their own, as Mac apps do. Each tab (General, Wall, Library) titles the window, which sizes itself to the pane. Rows put their label on the left and the system's control on the right: switches, a slider, push buttons, and pop-up buttons that open the system's menu with the current choice checked. Selected segments are white in light and a white wash in dark, never black. Icon buttons are round, so a toggled one sits concentric in a bar's capsule.
 
 Text and icons on glass take the theme's foreground. Over photos and video (the viewer's arrows, a play mark) the glass is `Clear` with white on it.
 
@@ -20,13 +22,13 @@ Text and icons on glass take the theme's foreground. Over photos and video (the 
 
 ## Motion
 
-Durations come from `ui::motion`: `INSTANT` 120 ms, `FAST` 180 ms, `BASE` 240 ms, `SLOW` 360 ms. Everything eases out. Nothing moves after direct manipulation: an item follows the pointer exactly, and lands where it is let go.
+Durations come from `ui::motion`: `INSTANT` 90 ms, `FAST` 130 ms, `BASE` 170 ms, `SLOW` 220 ms; `motion::appear` (a fade from 97%) and `motion::fade` for things that come in. Modals never use the phone's slide up from the bottom. Everything eases out. Nothing moves after direct manipulation: an item follows the pointer exactly, and lands where it is let go.
 
 | What moves | How | Duration | Why |
 | --- | --- | --- | --- |
 | A control's wash and press | Background, scale 0.95 | INSTANT | Feedback under the pointer |
 | A segmented choice | Background and shadow | FAST | Shows which is on |
-| Items after a discrete edit (arrange, undo, redo, fit, zoom buttons, menu edits) | Position, size, turn | SLOW, only while `app.animating` (450 ms after the edit) | Shows where things went |
+| Items after a discrete edit (arrange, undo, redo, fit, zoom buttons, menu edits) | Position, size, turn | SLOW, as a layout animation of the edit's commit (`animate_layout`) | Shows where things went |
 | Items while dragged, resized, turned, panned or pinched | None | 0 | Direct manipulation never lags |
 | The selection bar | Fade and 8 pt slide | BASE | Appears with a selection |
 | The viewer | `ZoomIn` preset on open; `FadeIn` per picture | Preset | Enters from the wall |
