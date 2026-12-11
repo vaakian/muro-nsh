@@ -305,6 +305,8 @@ pub struct Settings {
     pub names: NameMode,
     pub frame: Frame,
     pub snap: bool,
+    /// Dots on the wall, every 40 units.
+    pub grid: bool,
     pub wall_videos: bool,
     pub sidebar: bool,
     pub drawer: bool,
@@ -317,6 +319,7 @@ impl Default for Settings {
             names: NameMode::Hover,
             frame: Frame::Plain,
             snap: true,
+            grid: true,
             wall_videos: true,
             sidebar: true,
             drawer: true,

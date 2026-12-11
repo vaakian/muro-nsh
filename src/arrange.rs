@@ -538,6 +538,85 @@ pub fn arrange(tool: Tool, input: &[Item], gap: f32, seed: u64) -> Vec<Item> {
     bs
 }
 
+/// A line items line up on while one is dragged: vertical at `x = at`
+/// (horizontal at `y = at`), from `from` to `to` along it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Guide {
+    pub vertical: bool,
+    pub at: f32,
+    pub from: f32,
+    pub to: f32,
+}
+
+/// How far to move `moving` so its edges or center meet those of `others`
+/// within `threshold`, and the guides to show where they meet.
+pub fn snap(moving: Rect, others: &[Rect], threshold: f32) -> (f32, f32, Vec<Guide>) {
+    let xs = |r: &Rect| [r.x, r.x + r.w / 2.0, r.x + r.w];
+    let ys = |r: &Rect| [r.y, r.y + r.h / 2.0, r.y + r.h];
+    let best = |mine: [f32; 3], theirs: &dyn Fn(&Rect) -> [f32; 3]| {
+        let mut best: Option<f32> = None;
+        for o in others {
+            for t in theirs(o) {
+                for m in mine {
+                    let d = t - m;
+                    if d.abs() <= threshold && best.is_none_or(|b| d.abs() < b.abs()) {
+                        best = Some(d);
+                    }
+                }
+            }
+        }
+        best
+    };
+    let dx = best(xs(&moving), &xs).unwrap_or(0.0);
+    let dy = best(ys(&moving), &ys).unwrap_or(0.0);
+    let moved = Rect {
+        x: moving.x + dx,
+        y: moving.y + dy,
+        ..moving
+    };
+    let mut guides = Vec::new();
+    let near = |a: f32, b: f32| (a - b).abs() < 0.5;
+    for line in xs(&moved) {
+        let matching: Vec<&Rect> = others
+            .iter()
+            .filter(|o| xs(o).iter().any(|&t| near(t, line)))
+            .collect();
+        if !matching.is_empty() {
+            let from = matching.iter().map(|o| o.y).fold(moved.y, f32::min);
+            let to = matching
+                .iter()
+                .map(|o| o.y + o.h)
+                .fold(moved.y + moved.h, f32::max);
+            guides.push(Guide {
+                vertical: true,
+                at: line,
+                from,
+                to,
+            });
+        }
+    }
+    for line in ys(&moved) {
+        let matching: Vec<&Rect> = others
+            .iter()
+            .filter(|o| ys(o).iter().any(|&t| near(t, line)))
+            .collect();
+        if !matching.is_empty() {
+            let from = matching.iter().map(|o| o.x).fold(moved.x, f32::min);
+            let to = matching
+                .iter()
+                .map(|o| o.x + o.w)
+                .fold(moved.x + moved.w, f32::max);
+            guides.push(Guide {
+                vertical: false,
+                at: line,
+                from,
+                to,
+            });
+        }
+    }
+    (dx, dy, guides)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -626,6 +705,40 @@ mod tests {
         xs.sort_by(|a, b| a.0.total_cmp(&b.0));
         let gaps: Vec<f32> = xs.windows(2).map(|w| w[1].0 - w[0].1).collect();
         assert!(gaps.iter().all(|g| (g - gaps[0]).abs() < 0.01), "{gaps:?}");
+    }
+
+    #[test]
+    fn snapping_meets_the_nearest_edge_and_shows_guides() {
+        let other = Rect {
+            x: 100.0,
+            y: 0.0,
+            w: 50.0,
+            h: 50.0,
+            rot: 0.0,
+        };
+        // The left edge 3 short of the other's right edge, tops 2 apart.
+        let moving = Rect {
+            x: 147.0,
+            y: 2.0,
+            w: 40.0,
+            h: 40.0,
+            rot: 0.0,
+        };
+        let (dx, dy, guides) = snap(moving, &[other], 6.0);
+        assert_eq!((dx, dy), (3.0, -2.0));
+        assert!(guides.iter().any(|g| g.vertical && g.at == 150.0));
+        assert!(guides.iter().any(|g| !g.vertical && g.at == 0.0));
+        // Too far: nothing moves.
+        let (dx, dy, guides) = snap(
+            Rect {
+                x: 300.0,
+                y: 300.0,
+                ..moving
+            },
+            &[other],
+            6.0,
+        );
+        assert_eq!((dx, dy, guides.len()), (0.0, 0.0, 0));
     }
 
     #[test]

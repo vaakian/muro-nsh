@@ -190,6 +190,15 @@ pub struct App {
     /// A text field has the keyboard focus.
     pub typing: Signal<bool>,
     pub arrange_order: Signal<Order>,
+    /// The snapping guides shown while an item is dragged, in canvas units.
+    pub guides: Signal<Vec<arrange::Guide>>,
+    /// Space is held: drags pan the wall.
+    pub space_held: Signal<bool>,
+    /// The wall, given the keyboard focus when pressed, so Space's press
+    /// and release reach the window's root.
+    pub wall_ref: ElementRef,
+    /// The wall was panned while Space was held, so its release is no tap.
+    pub space_panned: Stored<bool>,
     /// Items playing right now, by uid, toggled by hovering or K.
     pub toggled: Signal<HashSet<String>>,
     clipboard: Stored<Vec<Placement>>,
@@ -243,6 +252,10 @@ impl App {
             typing: signal(false),
             arrange_order: signal(Order::AsPlaced),
             toggled: signal(HashSet::new()),
+            guides: signal(Vec::new()),
+            space_held: signal(false),
+            wall_ref: element_ref(),
+            space_panned: stored(false),
             clipboard: stored(Vec::new()),
             history: stored(HashMap::new()),
             paths: stored(paths),
@@ -1093,6 +1106,57 @@ impl App {
             h: (h - 56.0 - 64.0).max(80.0),
             rot: 0.0,
         }
+    }
+
+    /// Moves the wall by a distance on screen.
+    pub fn pan(self, dx: f32, dy: f32) {
+        self.cam.update(|c| {
+            c.tx += dx;
+            c.ty += dy;
+        });
+    }
+
+    /// Snaps the items being dragged (`starts`: where they were) moved by
+    /// `dx`, `dy` canvas units to the others, and shows the guides. Returns
+    /// the distance to move them.
+    pub fn snap_drag(
+        self,
+        starts: &HashMap<String, (f32, f32)>,
+        dx: f32,
+        dy: f32,
+        free: bool,
+    ) -> (f32, f32) {
+        if free || !self.store.with_untracked(|s| s.settings.snap) {
+            self.guides.set(Vec::new());
+            return (dx, dy);
+        }
+        let lib = self.library.get_untracked();
+        let zoom = self.cam.get_untracked().zoom;
+        let (moving, others): (Vec<Rect>, Vec<Rect>) = self.items.with_untracked(|items| {
+            let mut moving = Vec::new();
+            let mut others = Vec::new();
+            for p in items {
+                let r = p.rect(lib.get(&p.media_id));
+                match starts.get(&p.uid) {
+                    Some(&(x, y)) => moving.push(
+                        Rect {
+                            x: x + dx,
+                            y: y + dy,
+                            ..r
+                        }
+                        .bounds(),
+                    ),
+                    None => others.push(r.bounds()),
+                }
+            }
+            (moving, others)
+        });
+        let Some(group) = Rect::union(moving) else {
+            return (dx, dy);
+        };
+        let (sx, sy, guides) = arrange::snap(group, &others, 6.0 / zoom);
+        self.guides.set(guides);
+        (dx + sx, dy + sy)
     }
 
     pub fn zoom_by(self, factor: f32) {

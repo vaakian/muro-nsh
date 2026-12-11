@@ -49,10 +49,18 @@ pub fn wall() -> impl IntoElement {
     // A press on the empty wall: where it started, for the marquee.
     let marquee_from = stored((0.0_f32, 0.0_f32));
     let marquee_add = stored(false);
+    // A drag with Space held (or the middle button) pans: the last delta.
+    let panning = stored(None::<(f32, f32)>);
+    let middle = stored(None::<(f32, f32)>);
+    // The wall takes the focus once shown, and again when pressed.
+    effect(move || app.wall_ref.focus());
     view()
         .absolute()
         .inset(px(0.0))
         .overflow_hidden()
+        .element_ref(&app.wall_ref)
+        .test_id("wall")
+        .focusable(true)
         .bg(move || theme().background)
         .on_layout(move |b: &Bounds<Points>| app.view_size.set((b.size.width.0, b.size.height.0)))
         .on_wheel(move |e: &WheelEvent| {
@@ -87,6 +95,12 @@ pub fn wall() -> impl IntoElement {
         .on_responder_grant(move |e: &ResponderEvent| {
             app.origin
                 .set((e.page.x.0 - e.location.x.0, e.page.y.0 - e.location.y.0));
+            app.wall_ref.focus();
+            if app.space_held.get_untracked() {
+                panning.replace(Some((0.0, 0.0)));
+                return;
+            }
+            panning.replace(None);
             let add = e.modifiers.shift || e.modifiers.cmd;
             marquee_add.replace(add);
             if !add {
@@ -95,6 +109,13 @@ pub fn wall() -> impl IntoElement {
             marquee_from.replace((e.location.x.0, e.location.y.0));
         })
         .on_responder_move(move |e: &ResponderEvent| {
+            if let Some((lx, ly)) = panning.get() {
+                let (dx, dy) = (e.gesture.delta.x.0, e.gesture.delta.y.0);
+                app.pan(dx - lx, dy - ly);
+                panning.replace(Some((dx, dy)));
+                app.space_panned.replace(true);
+                return;
+            }
             let (x0, y0) = marquee_from.get();
             let (x1, y1) = (x0 + e.gesture.delta.x.0, y0 + e.gesture.delta.y.0);
             app.marquee.set(Some(Rect {
@@ -105,7 +126,23 @@ pub fn wall() -> impl IntoElement {
                 rot: 0.0,
             }));
         })
-        .on_responder_release(move |_: &ResponderEvent| end_marquee(app, marquee_add.get()))
+        .on_responder_release(move |_: &ResponderEvent| {
+            if panning.replace(None).is_none() {
+                end_marquee(app, marquee_add.get());
+            }
+        })
+        // The middle button pans wherever it is pressed.
+        .on_mouse_move(move |e: &MouseEvent| {
+            if e.pressed_button != Some(MouseButton::Middle) {
+                middle.replace(None);
+                return;
+            }
+            let at = (e.page_position.x.0, e.page_position.y.0);
+            if let Some((x, y)) = middle.replace(Some(at)) {
+                app.pan(at.0 - x, at.1 - y);
+            }
+        })
+        .child(dot_grid(app))
         .on_responder_terminate(move |_: &ResponderEvent| app.marquee.set(None))
         .child(each(
             app.items,
@@ -117,6 +154,7 @@ pub fn wall() -> impl IntoElement {
             |p: &Placement| p.uid.clone(),
             move |p, _| selection_outline(app, p),
         ))
+        .child(guides(app))
         .child(when(
             move || app.marquee.with(Option::is_some),
             move || {
@@ -138,6 +176,71 @@ pub fn wall() -> impl IntoElement {
             move || app.items.with(Vec::is_empty),
             move || empty_state(app),
         ))
+}
+
+/// Dots every 40 canvas units (fewer when zoomed far out), under the items.
+fn dot_grid(app: App) -> impl IntoElement {
+    let on = computed(move || app.store.with(|s| s.settings.grid));
+    canvas(move || {
+        let mut p = Painter::new();
+        if !on.get() {
+            return p;
+        }
+        let cam = app.cam.get();
+        let (w, h) = app.view_size.get();
+        let mut step = 40.0 * cam.zoom;
+        while step < 16.0 {
+            step *= 2.0;
+        }
+        let r = (1.0 + cam.zoom * 0.6).clamp(1.0, 1.8);
+        let (x0, y0) = (cam.tx.rem_euclid(step), cam.ty.rem_euclid(step));
+        p = p
+            .fill_color(nsh_core::element::color(theme().foreground.opacity(0.14)))
+            .begin_path();
+        let mut y = y0;
+        while y < h {
+            let mut x = x0;
+            while x < w {
+                p = p.rect(Bounds::new(
+                    point(px(x - r / 2.0), px(y - r / 2.0)),
+                    size(px(r), px(r)),
+                ));
+                x += step;
+            }
+            y += step;
+        }
+        p.fill()
+    })
+    .absolute()
+    .inset(px(0.0))
+    .pointer_events(PointerEvents::None)
+}
+
+/// The snapping guides, over the items.
+fn guides(app: App) -> impl IntoElement {
+    canvas(move || {
+        let guides = app.guides.get();
+        let cam = app.cam.get();
+        let mut p = Painter::new()
+            .stroke_color(nsh_core::element::color(AdaptiveColor::rgb(
+                0xff2d78, 0xff4f8f,
+            )))
+            .line_width(1.0)
+            .begin_path();
+        for g in guides {
+            let (a, b) = if g.vertical {
+                (cam.to_screen(g.at, g.from), cam.to_screen(g.at, g.to))
+            } else {
+                (cam.to_screen(g.from, g.at), cam.to_screen(g.to, g.at))
+            };
+            p = p.move_to(a.0, a.1).line_to(b.0, b.1);
+        }
+        p.stroke()
+    })
+    .absolute()
+    .inset(px(0.0))
+    .z_index(1_000_001)
+    .pointer_events(PointerEvents::None)
 }
 
 /// Selects what the marquee covers.
@@ -239,6 +342,7 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
     // Pointer gestures: where the dragged items started, by uid.
     let starts = stored(HashMap::<String, (f32, f32)>::new());
     let moved = stored(false);
+    let panning = stored(None::<(f32, f32)>);
     let last_click = stored(0.0_f64);
     let hovered = {
         let uid = uid.clone();
@@ -292,6 +396,12 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
         })
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(move |e: &ResponderEvent| {
+            app.wall_ref.focus();
+            if app.space_held.get_untracked() {
+                panning.replace(Some((0.0, 0.0)));
+                return;
+            }
+            panning.replace(None);
             let uid = uid_grant.clone();
             if e.modifiers.shift || e.modifiers.cmd {
                 app.selection.update(|s| {
@@ -315,6 +425,13 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
             moved.replace(false);
         })
         .on_responder_move(move |e: &ResponderEvent| {
+            if let Some((lx, ly)) = panning.get() {
+                let (dx, dy) = (e.gesture.delta.x.0, e.gesture.delta.y.0);
+                app.pan(dx - lx, dy - ly);
+                panning.replace(Some((dx, dy)));
+                app.space_panned.replace(true);
+                return;
+            }
             let zoom = app.cam.get_untracked().zoom;
             let (dx, dy) = (e.gesture.delta.x.0 / zoom, e.gesture.delta.y.0 / zoom);
             if !moved.get() {
@@ -325,6 +442,8 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
                 app.checkpoint();
             }
             let starts = starts.get();
+            // ⌘ held moves freely.
+            let (dx, dy) = app.snap_drag(&starts, dx, dy, e.modifiers.cmd);
             app.edit(|items| {
                 for p in items.iter_mut() {
                     if let Some((x, y)) = starts.get(&p.uid) {
@@ -335,7 +454,8 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
             });
         })
         .on_responder_release(move |e: &ResponderEvent| {
-            if moved.get() {
+            app.guides.set(Vec::new());
+            if panning.replace(None).is_some() || moved.get() {
                 return;
             }
             let previous = last_click.replace(e.timestamp);

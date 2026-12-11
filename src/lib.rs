@@ -79,6 +79,32 @@ fn shell(app: State) -> impl IntoElement {
     };
     view()
         .flex_1()
+        // Space: a tap plays or pauses (the slideshow in the viewer); held,
+        // drags pan the wall.
+        .on_key_down(move |e: &KeyEvent| {
+            if e.key == " " && !e.repeat && !app.typing.get_untracked() {
+                app.space_panned.replace(false);
+                app.space_held.set(true);
+            }
+        })
+        .on_key_up(move |e: &KeyEvent| {
+            if e.key != " " || !app.space_held.get_untracked() {
+                return;
+            }
+            app.space_held.set(false);
+            if app.space_panned.get() {
+                return;
+            }
+            if app.viewer.with_untracked(Option::is_some) {
+                app.viewer.update(|v| {
+                    if let Some(v) = v {
+                        v.slideshow = !v.slideshow;
+                    }
+                })
+            } else {
+                app.toggle_play()
+            }
+        })
         .bg(move || theme().background)
         .text_color(move || theme().foreground)
         .child(wall::wall())
@@ -467,20 +493,6 @@ fn keys(app: State) {
         Box::new(move |a| {
             if !viewing(a) {
                 a.nudge(0.0, 10.0)
-            }
-        }),
-    );
-    bind(
-        "space",
-        Box::new(move |a| {
-            if viewing(a) {
-                a.viewer.update(|v| {
-                    if let Some(v) = v {
-                        v.slideshow = !v.slideshow;
-                    }
-                })
-            } else {
-                a.toggle_play()
             }
         }),
     );
