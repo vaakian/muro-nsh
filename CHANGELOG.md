@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0
 
 - Thumbnails cached on disk, made by the system's `sips` (HEIC, WebP, RAW) and Quick Look's posters when FFmpeg is missing; the wall shows the file itself once an item is large.
 - Order layouts by color.
@@ -15,6 +15,15 @@
 - English and 简体中文, following the system or chosen in Settings or the palette, switching live.
 - Snappier motion throughout; round icon buttons; a wider rail that holds the window's buttons.
 - Items glide into place after arranging, undo and redo, fitting and menu edits, never after a drag.
+
+Fixed:
+
+- New items from the library go beside what the wall has, several in a masonry, instead of on top of each other.
+- Pictures show on the wall after a relaunch.
+- The viewer's arrows read over bright pictures.
+- The traffic lights sit inside the sidebar's corner and centered on the rail.
+
+Muro now keeps its data under `dev.muro.nsh` (v0.1.0 used a folder named `default`): walls made with v0.1.0 do not carry over.
 
 ## v0.1.0
 

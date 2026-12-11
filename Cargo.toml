@@ -1,6 +1,6 @@
 [package]
 name = "nsh-app-muro"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 description = "Muro, a wall for photos and videos, written with Native Shell (NSH)."
