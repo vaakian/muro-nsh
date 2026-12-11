@@ -11,6 +11,7 @@
 - The sidebar folds to a rail of wall covers and library icons (⌘\).
 - The command palette (⌘K), with a button in the header.
 - The viewer zooms and pans (pinch, ⌘-scroll, double-click, = − 0), shows a filmstrip, and drifts slowly in a slideshow (Ken Burns).
+- HDR photos in the viewer: a gain map (Apple's or ISO 21496-1's) or PQ and HLG colors show in high dynamic range, marked HDR.
 - English and 简体中文, following the system or chosen in Settings, switching live.
 - Items glide into place after arranging, undo and redo, fitting and menu edits, never after a drag.
 

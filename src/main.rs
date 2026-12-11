@@ -9,6 +9,8 @@ fn main() -> impl std::process::Termination {
         .filter(|a| std::path::Path::new(a).is_dir())
         .collect();
     nsh_app_muro::set_launch_folders(folders);
+    // Muro's own native views: HDR photos.
+    nsh_platform_macos::set_components(nsh_app_muro::hdr::register);
     nsh_platform_macos::run_app(
         // The id names the app's data and cache folders.
         nsh_platform_macos::AppSource::Rust(

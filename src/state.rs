@@ -181,6 +181,9 @@ pub struct App {
     pub scanning: Signal<bool>,
     /// Thumbnails made (their URL) and average colors, by media id.
     pub thumbs: Signal<HashMap<String, (String, Rgb)>>,
+    /// Which pictures have a high dynamic range, by media id, as far as
+    /// they were looked at (in the viewer).
+    pub hdr: Signal<HashMap<String, bool>>,
     /// The current wall's items.
     pub items: Memo<Vec<Placement>>,
     /// The selected items' uids.
@@ -268,6 +271,7 @@ impl App {
             library: signal(Library::default()),
             scanning: signal(false),
             thumbs: signal(HashMap::new()),
+            hdr: signal(HashMap::new()),
             items,
             selection: signal(Vec::new()),
             cam: signal(cam),
@@ -1344,6 +1348,62 @@ impl App {
                 v.index = index;
             }
         });
+    }
+
+    /// Whether a picture is HDR, as far as known: false until the look,
+    /// which asking starts off the main thread, finds it is.
+    pub fn is_hdr(self, m: &Media) -> bool {
+        if m.kind != Kind::Image {
+            return false;
+        }
+        match self.hdr.with(|h| h.get(&m.id).copied()) {
+            Some(known) => known,
+            None => {
+                untracked(|| self.look_for_hdr(m.clone()));
+                false
+            }
+        }
+    }
+
+    /// Looks whether a picture is HDR, once.
+    fn look_for_hdr(self, m: Media) {
+        if m.kind != Kind::Image || self.hdr.with_untracked(|h| h.contains_key(&m.id)) {
+            return;
+        }
+        // Marked as looked at, so that it is looked at once.
+        self.hdr.update(|h| {
+            h.insert(m.id.clone(), false);
+        });
+        self.in_root(move || {
+            spawn(async move {
+                let path = m.path.clone();
+                if let Ok(true) = blocking(move || crate::hdr::photo_is_hdr(&path)).await {
+                    self.hdr.update(|h| {
+                        h.insert(m.id, true);
+                    });
+                }
+            });
+        });
+    }
+
+    /// Looks ahead at the viewer's neighbours, so that stepping finds them known.
+    pub fn look_around_viewer(self) {
+        let around = self.viewer.with_untracked(|v| {
+            v.as_ref()
+                .map(|v| {
+                    let n = v.ids.len();
+                    [v.index, (v.index + 1) % n, (v.index + n - 1) % n]
+                        .iter()
+                        .map(|&i| v.ids[i].clone())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        });
+        for id in around {
+            if let Some(m) = self.media(&id) {
+                self.look_for_hdr(m);
+            }
+        }
     }
 
     pub fn close_viewer(self) {

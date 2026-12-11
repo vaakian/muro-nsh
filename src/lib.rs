@@ -6,6 +6,7 @@
 
 pub mod arrange;
 mod drawer;
+pub mod hdr;
 mod i18n;
 pub mod library;
 pub mod model;

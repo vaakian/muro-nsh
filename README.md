@@ -14,7 +14,7 @@ A wall for your photos and videos on macOS, built with [Native Shell](https://gi
 - English and 简体中文, switching live. Light, dark or the system's appearance.
 - Liquid Glass panels and bars, the system's menus, and nothing drawn by a web view.
 
-HDR videos play in HDR through the system's player; HDR photos show in standard range for now.
+HDR photos (with a gain map, or PQ and HLG colors) show brighter than white in the viewer, where the screen can, through the system's image view; HDR videos play in HDR through the system's player. On walls and in thumbnails both show in standard range.
 
 ## Keys
 

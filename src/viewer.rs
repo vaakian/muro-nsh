@@ -35,6 +35,11 @@ pub fn viewer() -> impl IntoElement {
         })
     };
     let slideshow = computed(move || app.viewer.with(|v| v.as_ref().is_some_and(|v| v.slideshow)));
+    // Whether the pictures around are HDR, before they show.
+    effect(move || {
+        app.viewer.with(|_| ());
+        untracked(|| app.look_around_viewer());
+    });
     // The slideshow steps on while it runs; a video plays to its end first.
     effect(move || {
         if !slideshow.get() || media.with(|m| m.as_ref().is_some_and(|m| m.kind == Kind::Video)) {
@@ -104,6 +109,11 @@ pub fn viewer() -> impl IntoElement {
                                 )
                                 .child(ui::caption(move || SharedString::from(position()))),
                         )
+                        // Says the picture shows in high dynamic range.
+                        .child(when(
+                            move || media.with(|m| m.as_ref().is_some_and(|m| app.is_hdr(m))),
+                            || ui::badge("HDR"),
+                        ))
                         .child(ui::bar_separator())
                         .child(
                             ui::icon_button(Icon::ZoomOut, "Zoom Out", Some("-"))
@@ -338,10 +348,27 @@ fn stage(app: App, m: Media, slideshow: bool) -> View {
             }
         })
         .child(
-            image(m.url())
-                .object_fit(ResizeMode::Contain)
+            view()
                 .flex_1()
                 .pointer_events(PointerEvents::None)
+                // HDR photos in the system's image view, which shows them
+                // brighter than white where the screen can; others in NSH's.
+                .child({
+                    let m = m.clone();
+                    dynamic(move || {
+                        if app.is_hdr(&m) {
+                            native(crate::hdr::PHOTO)
+                                .prop("path", serde_json::Value::from(m.path.clone()))
+                                .flex_1()
+                                .into_element()
+                        } else {
+                            image(m.url())
+                                .object_fit(ResizeMode::Contain)
+                                .flex_1()
+                                .into_element()
+                        }
+                    })
+                })
                 .scale(move || app.viewer_zoom.get() * kb_scale())
                 .translate_x(move || px(app.viewer_pan.get().0 + kb_x()))
                 .translate_y(move || px(app.viewer_pan.get().1 + kb_y()))

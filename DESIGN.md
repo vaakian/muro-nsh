@@ -34,6 +34,10 @@ Durations come from `ui::motion`: `INSTANT` 120 ms, `FAST` 180 ms, `BASE` 240 ms
 | Ken Burns | Scale to 1.12 and a small drift | The slideshow's time + 600 ms | Only in a slideshow, never when the system asks for less motion |
 | Tiles' ✓ and favorites marks | Fade | BASE | State, not decoration |
 
+## HDR
+
+NSH draws images in standard range. The viewer shows HDR photos in `muro/photo` (`src/hdr.rs`), an `NSImageView` registered as a native component that asks for high dynamic range and never takes the pointer, so the viewer's gestures still reach the stage around it. Which photos are HDR is looked at off the main thread when the viewer comes to them and their neighbours; a picture shows in NSH's image view until the look says otherwise.
+
 ## Keyboard
 
 Every action has a key or is in the menu bar and the palette (⌘K). Unmodified keys are bound with `When::NotEditing`, so a text field keeps them; ⌘ shortcuts live in the menu bar, which hands edit commands to a focused field. A tap of Space is told from a Space-drag by the key's release.
