@@ -47,12 +47,7 @@ pub mod motion {
 pub mod radius {
     pub const CONTROL: f32 = 8.0;
     pub const BAR: f32 = 22.0;
-    /// The window's own corners, as macOS draws a window without a toolbar.
-    pub const WINDOW: f32 = 16.5;
-    /// How far panels sit in from the window's edges.
-    pub const INSET: f32 = 8.0;
-    /// Concentric with the window's corners at that inset.
-    pub const PANEL: f32 = WINDOW - INSET;
+    pub const PANEL: f32 = 18.0;
 }
 
 /// An icon, 16 points, in the color of the text around it.
