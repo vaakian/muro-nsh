@@ -1,0 +1,624 @@
+//! Muro, a wall for photos and videos, written with Native Shell (NSH):
+//! AppKit views, the system's Liquid Glass and menus, no web view.
+
+pub mod arrange;
+mod drawer;
+pub mod library;
+pub mod model;
+mod sidebar;
+mod state;
+mod ui;
+mod viewer;
+mod wall;
+
+pub use state::set_launch_folders;
+
+use nsh_base::theme;
+use nsh_core::{
+    desktop::{MenuRole, TitleBarOptions, TitleBarStyle, WindowAttributes},
+    element::desktop::{MenuItem, perform_menu_role, set_application_menu, window as app_window},
+    keymap::When,
+    prelude::*,
+};
+
+use crate::{
+    arrange::Tool,
+    model::{Frame, NameMode},
+    state::{App as State, DRAWER_W, SIDEBAR_W},
+    ui::{Icon, motion},
+};
+
+/// The app's UI set (`nsh.json` `"rust"`).
+#[native_module("muro/native")]
+fn native(registry: &mut Registry) {
+    registry.register::<App>();
+}
+
+/// The root: the main window, its title bar hidden so the wall reaches the
+/// top edge under the glass panels.
+#[component]
+pub fn App() -> impl IntoElement {
+    let app = State::provide();
+    let mut bar = TitleBarOptions::default();
+    bar.style = TitleBarStyle::Hidden;
+    bar.height = Some(px(52.0));
+    let mut attributes = WindowAttributes::default();
+    attributes.title_bar = Some(bar);
+    attributes.min_size = Some(Some(size(px(760.0), px(480.0))));
+    app_window()
+        .id("main")
+        .title("Muro")
+        .default_size(size(px(1320.0), px(860.0)))
+        .attributes(attributes)
+        .content(move || shell(app))
+}
+
+fn shell(app: State) -> impl IntoElement {
+    application_menu(app);
+    keys(app);
+    let sidebar_on = computed(move || app.store.with(|s| s.settings.sidebar));
+    let drawer_on = computed(move || app.store.with(|s| s.settings.drawer));
+    let has_selection = computed(move || app.selection.with(|s| !s.is_empty()));
+    let left = move || {
+        if sidebar_on.get() {
+            SIDEBAR_W + 16.0
+        } else {
+            0.0
+        }
+    };
+    let right = move || {
+        if drawer_on.get() {
+            DRAWER_W + 16.0
+        } else {
+            0.0
+        }
+    };
+    view()
+        .flex_1()
+        .bg(move || theme().background)
+        .text_color(move || theme().foreground)
+        .child(wall::wall())
+        // The header: the wall's name, and the window's drag area.
+        .child(
+            view()
+                .absolute()
+                .top(px(0.0))
+                .left(move || px(left() + if sidebar_on.get() { 0.0 } else { 78.0 }))
+                .right(move || px(right()))
+                .h(px(52.0))
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .window_drag(true)
+                .child(when(
+                    move || !sidebar_on.get(),
+                    move || {
+                        ui::icon_button(Icon::Sidebar, "Show Sidebar", Some("mod+\\"))
+                            .on_press(move || app.toggle_sidebar())
+                    },
+                ))
+                .child(
+                    text(move || SharedString::from(app.board_name()))
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::BOLD)
+                        .number_of_lines(1),
+                )
+                .child(ui::caption(move || {
+                    let n = app.items.with(Vec::len);
+                    let s = app.selection.with(Vec::len);
+                    SharedString::from(match (s, n) {
+                        (0, 1) => "1 item".to_owned(),
+                        (0, n) => format!("{n} items"),
+                        (s, n) => format!("{s} of {n} selected"),
+                    })
+                }))
+                .child(view().flex_1())
+                .child(
+                    ui::glass_bar()
+                        .child(when(sidebar_on, move || {
+                            ui::icon_button(Icon::Sidebar, "Hide Sidebar", Some("mod+\\"))
+                                .on_press(move || app.toggle_sidebar())
+                        }))
+                        .child(
+                            ui::icon_button(Icon::Present, "Present", Some("p"))
+                                .disabled(move || app.items.with(Vec::is_empty))
+                                .on_press(move || app.view_wall(true)),
+                        )
+                        .child(
+                            ui::icon_button(Icon::Library, "Library", Some("shift+mod+l"))
+                                .selected(drawer_on)
+                                .on_press(move || app.toggle_drawer()),
+                        ),
+                ),
+        )
+        // The bar over the selection, under the header.
+        .child(
+            view()
+                .absolute()
+                .top(px(58.0))
+                .left(move || px(left()))
+                .right(move || px(right()))
+                .items_center()
+                .pointer_events(PointerEvents::BoxNone)
+                .opacity(move || if has_selection.get() { 1.0_f32 } else { 0.0 })
+                .translate_y(move || px(if has_selection.get() { 0.0 } else { -8.0 }))
+                .transition()
+                .duration(motion::BASE)
+                .ease_out()
+                .child(when(has_selection, move || wall::selection_bar(app))),
+        )
+        // The tool bar at the bottom.
+        .child(
+            view()
+                .absolute()
+                .bottom(px(14.0))
+                .left(move || px(left()))
+                .right(move || px(right()))
+                .items_center()
+                .pointer_events(PointerEvents::BoxNone)
+                .child(wall::tool_bar(app)),
+        )
+        .child(
+            view()
+                .absolute()
+                .top(px(8.0))
+                .bottom(px(8.0))
+                .left(px(8.0))
+                .opacity(move || if sidebar_on.get() { 1.0_f32 } else { 0.0 })
+                .translate_x(move || px(if sidebar_on.get() { 0.0 } else { -24.0 }))
+                .transition()
+                .duration(motion::BASE)
+                .ease_out()
+                .pointer_events(move || {
+                    if sidebar_on.get() {
+                        PointerEvents::Auto
+                    } else {
+                        PointerEvents::None
+                    }
+                })
+                .child(sidebar::sidebar().flex_1()),
+        )
+        .child(
+            view()
+                .absolute()
+                .top(px(8.0))
+                .bottom(px(8.0))
+                .right(px(8.0))
+                .opacity(move || if drawer_on.get() { 1.0_f32 } else { 0.0 })
+                .translate_x(move || px(if drawer_on.get() { 0.0 } else { 24.0 }))
+                .transition()
+                .duration(motion::BASE)
+                .ease_out()
+                .pointer_events(move || {
+                    if drawer_on.get() {
+                        PointerEvents::Auto
+                    } else {
+                        PointerEvents::None
+                    }
+                })
+                .child(drawer::drawer().flex_1()),
+        )
+        .child(when(
+            move || app.carry.with(Option::is_some),
+            move || carry_ghost(app),
+        ))
+        .child(when(
+            move || app.viewer.with(Option::is_some),
+            viewer::viewer,
+        ))
+}
+
+/// The picture following the pointer while it is carried to the wall.
+fn carry_ghost(app: State) -> impl IntoElement {
+    let carry = move || app.carry.get();
+    let url = move || {
+        carry()
+            .and_then(|c| app.media(&c.media_id))
+            .and_then(|m| app.picture_url(&m))
+            .unwrap_or_default()
+    };
+    image(url)
+        .absolute()
+        .left(move || px(carry().map_or(0.0, |c| c.x) - 60.0))
+        .top(move || px(carry().map_or(0.0, |c| c.y) - 45.0))
+        .w(px(120.0))
+        .h(px(90.0))
+        .object_fit(ResizeMode::Cover)
+        .rounded(px(10.0))
+        .opacity(0.85)
+        .shadow_xl()
+        .rotate(deg(-3.0))
+        .z_index(200)
+        .pointer_events(PointerEvents::None)
+}
+
+/// The menu bar: the app's commands with their shortcuts. Editing commands
+/// go to the text field when one has the focus.
+fn application_menu(app: State) {
+    let names = computed(move || app.store.with(|s| s.settings.names));
+    let frame = computed(move || app.store.with(|s| s.settings.frame));
+    let sidebar = computed(move || app.store.with(|s| s.settings.sidebar));
+    let drawer = computed(move || app.store.with(|s| s.settings.drawer));
+    let edit = move |label: &str, keys: &str, role: MenuRole, f: fn(State)| {
+        MenuItem::new(label).shortcut(keys).on_select(move || {
+            if app.typing.get_untracked() {
+                perform_menu_role(role);
+            } else if app.viewer.with_untracked(Option::is_none) {
+                f(app);
+            }
+        })
+    };
+    effect(move || {
+        let (names, frame, sidebar, drawer) =
+            (names.get(), frame.get(), sidebar.get(), drawer.get());
+        set_application_menu(vec![
+            MenuItem::submenu(
+                "File",
+                [
+                    MenuItem::new("New Wall")
+                        .shortcut("mod+n")
+                        .on_select(move || app.new_board()),
+                    MenuItem::new("Add Folder…")
+                        .shortcut("mod+o")
+                        .on_select(move || app.ask_for_folders()),
+                    MenuItem::new("Rescan Library")
+                        .shortcut("mod+r")
+                        .on_select(move || app.rescan()),
+                    MenuItem::separator(),
+                    MenuItem::new("Rename Wall…").on_select(move || {
+                        let id = app.store.with_untracked(|s| s.current.clone());
+                        sidebar::rename_board(app, id);
+                    }),
+                    MenuItem::separator(),
+                    MenuItem::role(MenuRole::Close),
+                ],
+            ),
+            MenuItem::submenu(
+                "Edit",
+                [
+                    edit("Undo", "mod+z", MenuRole::Undo, State::undo),
+                    edit("Redo", "shift+mod+z", MenuRole::Redo, State::redo),
+                    MenuItem::separator(),
+                    edit("Cut", "mod+x", MenuRole::Cut, State::cut),
+                    edit("Copy", "mod+c", MenuRole::Copy, State::copy),
+                    edit("Paste", "mod+v", MenuRole::Paste, State::paste),
+                    MenuItem::new("Duplicate")
+                        .shortcut("mod+d")
+                        .on_select(move || app.duplicate()),
+                    edit(
+                        "Select All",
+                        "mod+a",
+                        MenuRole::SelectAll,
+                        State::select_all,
+                    ),
+                ],
+            ),
+            MenuItem::submenu(
+                "Arrange",
+                [
+                    MenuItem::new("Bring to Front")
+                        .shortcut("mod+]")
+                        .on_select(move || app.restack(true, true)),
+                    MenuItem::new("Send to Back")
+                        .shortcut("mod+[")
+                        .on_select(move || app.restack(false, true)),
+                    MenuItem::separator(),
+                    MenuItem::new("Lock / Unlock")
+                        .shortcut("mod+l")
+                        .on_select(move || app.toggle_lock()),
+                    MenuItem::submenu("Frame", wall::frame_items(app, Some(frame))),
+                    MenuItem::separator(),
+                    MenuItem::submenu(
+                        "Layout",
+                        Tool::LAYOUTS
+                            .map(|t| MenuItem::new(t.name()).on_select(move || app.arrange(t))),
+                    ),
+                    MenuItem::submenu(
+                        "Tidy",
+                        Tool::TIDY
+                            .map(|t| MenuItem::new(t.name()).on_select(move || app.arrange(t))),
+                    ),
+                    MenuItem::submenu(
+                        "Align",
+                        Tool::ALIGN
+                            .map(|t| MenuItem::new(t.name()).on_select(move || app.arrange(t))),
+                    ),
+                ],
+            ),
+            MenuItem::submenu(
+                "View",
+                [
+                    MenuItem::new("Sidebar")
+                        .checked(sidebar)
+                        .shortcut("mod+\\")
+                        .on_select(move || app.toggle_sidebar()),
+                    MenuItem::new("Library")
+                        .checked(drawer)
+                        .shortcut("shift+mod+l")
+                        .on_select(move || app.toggle_drawer()),
+                    MenuItem::separator(),
+                    MenuItem::new("Zoom In")
+                        .shortcut("mod+=")
+                        .on_select(move || app.zoom_by(1.25)),
+                    MenuItem::new("Zoom Out")
+                        .shortcut("mod+-")
+                        .on_select(move || app.zoom_by(0.8)),
+                    MenuItem::new("Actual Size")
+                        .shortcut("mod+0")
+                        .on_select(move || app.zoom_to(1.0)),
+                    MenuItem::new("Fit All").on_select(move || app.fit(false)),
+                    MenuItem::new("Fit Selection").on_select(move || app.fit(true)),
+                    MenuItem::separator(),
+                    MenuItem::submenu(
+                        "Names",
+                        NameMode::ALL.map(|n| {
+                            MenuItem::new(n.name())
+                                .checked(names == n)
+                                .on_select(move || app.set_names(n))
+                        }),
+                    ),
+                    MenuItem::new("Present").on_select(move || app.view_wall(true)),
+                    MenuItem::separator(),
+                    MenuItem::role(MenuRole::ToggleFullScreen),
+                ],
+            ),
+            MenuItem::submenu(
+                "Window",
+                [
+                    MenuItem::role(MenuRole::Minimize),
+                    MenuItem::role(MenuRole::Zoom),
+                ],
+            ),
+        ]);
+    });
+}
+
+/// The keys without a modifier (and the frames' ⌥ digits): they never take
+/// a key from a text field.
+fn keys(app: State) {
+    let bind = |keys: &'static str, f: Box<dyn Fn(State)>| {
+        let mut options = KeyOptions::default();
+        options.when = When::NotEditing;
+        options.repeat = keys.contains("left")
+            || keys.contains("right")
+            || keys.contains("up")
+            || keys.contains("down");
+        on_key_with(keys, options, move |_| f(app));
+    };
+    let viewing = move |app: State| app.viewer.with_untracked(Option::is_some);
+    // The viewer's keys, else the wall's.
+    bind(
+        "escape",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.close_viewer()
+            } else {
+                a.selection.set(Vec::new())
+            }
+        }),
+    );
+    bind(
+        "left",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.viewer_step(-1)
+            } else {
+                a.nudge(-1.0, 0.0)
+            }
+        }),
+    );
+    bind(
+        "right",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.viewer_step(1)
+            } else {
+                a.nudge(1.0, 0.0)
+            }
+        }),
+    );
+    bind(
+        "up",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.nudge(0.0, -1.0)
+            }
+        }),
+    );
+    bind(
+        "down",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.nudge(0.0, 1.0)
+            }
+        }),
+    );
+    bind(
+        "shift+left",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.nudge(-10.0, 0.0)
+            }
+        }),
+    );
+    bind(
+        "shift+right",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.nudge(10.0, 0.0)
+            }
+        }),
+    );
+    bind(
+        "shift+up",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.nudge(0.0, -10.0)
+            }
+        }),
+    );
+    bind(
+        "shift+down",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.nudge(0.0, 10.0)
+            }
+        }),
+    );
+    bind(
+        "space",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.viewer.update(|v| {
+                    if let Some(v) = v {
+                        v.slideshow = !v.slideshow;
+                    }
+                })
+            } else {
+                a.toggle_play()
+            }
+        }),
+    );
+    bind(
+        "backspace",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.remove_selected()
+            }
+        }),
+    );
+    bind(
+        "delete",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.remove_selected()
+            }
+        }),
+    );
+    bind(
+        "enter",
+        Box::new(move |a| {
+            if !viewing(a) && !a.selection.with_untracked(Vec::is_empty) {
+                a.view_wall(false)
+            }
+        }),
+    );
+    bind(
+        "p",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.viewer.update(|v| {
+                    if let Some(v) = v {
+                        v.slideshow = !v.slideshow;
+                    }
+                })
+            } else {
+                a.view_wall(true)
+            }
+        }),
+    );
+    bind(
+        "f",
+        Box::new(move |a| {
+            if let Some(id) = a
+                .viewer
+                .with_untracked(|v| v.as_ref().and_then(|v| v.ids.get(v.index).cloned()))
+            {
+                a.toggle_favorite(&id);
+            }
+        }),
+    );
+    bind(
+        "]",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.restack(true, false)
+            }
+        }),
+    );
+    bind(
+        "[",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.restack(false, false)
+            }
+        }),
+    );
+    bind(
+        "r",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.rotate_by(15.0)
+            }
+        }),
+    );
+    bind(
+        "shift+r",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.rotate_by(-15.0)
+            }
+        }),
+    );
+    bind(
+        "h",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.flip()
+            }
+        }),
+    );
+    bind(
+        "k",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.toggle_play()
+            }
+        }),
+    );
+    bind(
+        "=",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.zoom_by(1.25)
+            }
+        }),
+    );
+    bind(
+        "-",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.zoom_by(0.8)
+            }
+        }),
+    );
+    bind(
+        "shift+1",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.fit(false)
+            }
+        }),
+    );
+    bind(
+        "shift+2",
+        Box::new(move |a| {
+            if !viewing(a) {
+                a.fit(true)
+            }
+        }),
+    );
+    bind(
+        "alt+mod+n",
+        Box::new(move |a| {
+            let next = match a.store.with_untracked(|s| s.settings.names) {
+                NameMode::Off => NameMode::Hover,
+                NameMode::Hover => NameMode::Always,
+                NameMode::Always => NameMode::Off,
+            };
+            a.set_names(next);
+        }),
+    );
+    let _ = Frame::ALL;
+}
