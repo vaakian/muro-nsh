@@ -9,6 +9,7 @@ use nsh_core::{animation::MotionPreset, prelude::*};
 
 use crate::{
     arrange::Rng,
+    i18n::trf,
     model::{Kind, Media},
     state::{App, app},
     ui::{self, Icon},
@@ -29,7 +30,7 @@ pub fn viewer() -> impl IntoElement {
     let position = move || {
         app.viewer.with(|v| {
             v.as_ref()
-                .map(|v| format!("{} of {}", v.index + 1, v.ids.len()))
+                .map(|v| trf("{i} of {n}", &[("i", &(v.index + 1)), ("n", &v.ids.len())]))
                 .unwrap_or_default()
         })
     };
@@ -240,7 +241,7 @@ fn filmstrip(app: App, chrome: impl Fn() -> f32 + Copy + 'static) -> impl IntoEl
                                     .transition()
                                     .duration(ui::motion::FAST)
                                     .hover(|s| s.opacity(1.0))
-                                    .accessibility_label(format!("Show item {}", i + 1))
+                                    .accessibility_label(trf("Show item {n}", &[("n", &(i + 1))]))
                                     .selected(on)
                                     .on_press(move || app.viewer_go(i))
                                     .child(

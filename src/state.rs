@@ -85,13 +85,19 @@ pub enum Sort {
 impl Sort {
     pub const ALL: [Sort; 4] = [Sort::Newest, Sort::Oldest, Sort::Name, Sort::Largest];
 
-    pub fn name(self) -> &'static str {
+    /// Its name in English, the key of its translations.
+    pub fn english(self) -> &'static str {
         match self {
             Sort::Newest => "Newest First",
             Sort::Oldest => "Oldest First",
             Sort::Name => "Name",
             Sort::Largest => "Largest First",
         }
+    }
+
+    /// Its name in the app's language.
+    pub fn name(self) -> String {
+        crate::i18n::tr(self.english())
     }
 }
 
@@ -119,7 +125,8 @@ impl Order {
         Order::Shuffle,
     ];
 
-    pub fn name(self) -> &'static str {
+    /// Its name in English, the key of its translations.
+    pub fn english(self) -> &'static str {
         match self {
             Order::AsPlaced => "As Placed",
             Order::Name => "Name",
@@ -129,6 +136,11 @@ impl Order {
             Order::Color => "Color",
             Order::Shuffle => "Random",
         }
+    }
+
+    /// Its name in the app's language.
+    pub fn name(self) -> String {
+        crate::i18n::tr(self.english())
     }
 }
 
@@ -230,10 +242,18 @@ impl App {
                 index: cache.join("index.json"),
                 thumbs: cache.join("thumbs"),
             });
-        let loaded = paths
+        let mut loaded = paths
             .as_ref()
             .map(|p| Store::load(&p.store))
             .unwrap_or_default();
+        // The language, before any text is made; the first wall's name in it.
+        crate::i18n::set(loaded.settings.language.resolve(locale().as_str()));
+        if loaded.boards.len() == 1
+            && loaded.boards[0].items.is_empty()
+            && loaded.boards[0].name == "My Wall"
+        {
+            loaded.boards[0].name = crate::i18n::tr("My Wall");
+        }
         let cam = loaded.board().map(|b| b.camera).unwrap_or_default();
         let store = signal(loaded);
         let items = computed(move || {
@@ -587,7 +607,7 @@ impl App {
             let n = s.boards.len() + 1;
             s.boards.push(Board {
                 id: id.clone(),
-                name: format!("Wall {n}"),
+                name: crate::i18n::trf("Wall {n}", &[("n", &n)]),
                 ..Board::default()
             });
         });

@@ -8,6 +8,8 @@ pub use icons::Icon;
 use nsh_base::{ButtonElement, button, input, theme, tooltip};
 use nsh_core::{GlassEffect, element::ImageSrc, prelude::*};
 
+use crate::i18n::tr;
+
 /// Motion tokens, in milliseconds.
 pub mod motion {
     /// A hover wash, a color.
@@ -47,7 +49,7 @@ pub fn icon_dyn(f: impl Fn() -> Icon + 'static, size: f32) -> Svg {
 
 /// A hint under a control, with its keys when it has some.
 pub fn tip(label: &str, keys: Option<&str>) -> nsh_base::TooltipElement {
-    let mut text_ = label.to_owned();
+    let mut text_ = tr(label);
     if let Some(keys) = keys {
         text_.push_str("  ");
         text_.push_str(&key_label(keys));
@@ -84,7 +86,7 @@ fn feedback(b: ButtonElement) -> ButtonElement {
 /// A square button with an icon, named for screen readers and the hint.
 pub fn icon_button(i: Icon, label: &str, keys: Option<&str>) -> ButtonElement {
     feedback(button())
-        .accessibility_label(label.to_owned())
+        .accessibility_label(tr(label))
         .size(px(30.0))
         .rounded(px(radius::CONTROL))
         .items_center()
@@ -123,7 +125,7 @@ pub fn primary_button(label: &str) -> ButtonElement {
         .active(|s| s.scale(0.97))
         .focus_visible(|s| s.outline(px(2.0)).outline_color(move || theme().ring))
         .child(
-            text(label.to_owned())
+            text(tr(label))
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(move || theme().primary_foreground),
@@ -203,7 +205,7 @@ pub fn section_label(label: &'static str, action: Option<ButtonElement>) -> View
         .pl(px(8.0))
         .mt(px(10.0))
         .child(
-            text(label)
+            text(tr(label))
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || theme().muted_foreground),
@@ -302,13 +304,13 @@ pub fn segmented<T: Copy + PartialEq + 'static>(
 
 /// A switch, the system's on/off control.
 pub fn toggle(
-    label: &str,
+    label: impl Into<String>,
     on: impl Fn() -> bool + 'static,
     set: impl Fn(bool) + 'static,
 ) -> nsh_base::SwitchElement {
     nsh_base::switch()
         .checked(on)
-        .accessibility_label(label.to_owned())
+        .accessibility_label(label.into())
         .on_change(move |v: &bool| set(*v))
 }
 
@@ -318,7 +320,7 @@ pub fn settings_group(title: &'static str, rows: Vec<AnyElement>) -> View {
     view()
         .gap(px(6.0))
         .child(
-            text(title)
+            text(tr(title))
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || theme().muted_foreground)

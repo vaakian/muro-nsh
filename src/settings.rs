@@ -5,6 +5,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::{
+    i18n::{tr, trf},
     model::{Frame, Look, NameMode},
     state::{App, Source, app},
     ui::{self, Icon},
@@ -28,7 +29,7 @@ pub fn settings_sheet() -> impl IntoElement {
         move |v: bool| app.store.update(|s| f(&mut s.settings, v))
     };
     nsh_base::dialog()
-        .label("Settings")
+        .label(tr("Settings"))
         .on_cancel(move || app.prefs.set(false))
         .child(
             view()
@@ -57,7 +58,7 @@ pub fn settings_sheet() -> impl IntoElement {
                                 .px(px(18.0))
                                 .pt(px(16.0))
                                 .pb(px(8.0))
-                                .child(text("Settings").text_lg().font_weight(FontWeight::BOLD))
+                                .child(text(tr("Settings")).text_lg().font_weight(FontWeight::BOLD))
                                 .child(
                                     ui::icon_button(Icon::Close, "Close", Some("escape"))
                                         .on_press(move || app.prefs.set(false)),
@@ -71,23 +72,41 @@ pub fn settings_sheet() -> impl IntoElement {
                                     .gap(px(18.0))
                                     .child(ui::settings_group(
                                         "Appearance",
-                                        vec![ui::setting_row(
-                                            "Look",
-                                            ui::segmented(
-                                                Look::ALL
-                                                    .iter()
-                                                    .map(|&l| (l, l.name().to_owned()))
-                                                    .collect(),
-                                                move || app.store.with(|s| s.settings.look),
-                                                move |l| app.store.update(|s| s.settings.look = l),
+                                        vec![
+                                            ui::setting_row(
+                                                tr("Language"),
+                                                ui::segmented(
+                                                    crate::i18n::LangPref::ALL
+                                                        .iter()
+                                                        .map(|&l| (l, l.name()))
+                                                        .collect(),
+                                                    move || app.store.with(|s| s.settings.language),
+                                                    move |l| {
+                                                        app.store
+                                                            .update(|s| s.settings.language = l)
+                                                    },
+                                                ),
                                             ),
-                                        )],
+                                            ui::setting_row(
+                                                tr("Look"),
+                                                ui::segmented(
+                                                    Look::ALL
+                                                        .iter()
+                                                        .map(|&l| (l, l.name().to_owned()))
+                                                        .collect(),
+                                                    move || app.store.with(|s| s.settings.look),
+                                                    move |l| {
+                                                        app.store.update(|s| s.settings.look = l)
+                                                    },
+                                                ),
+                                            ),
+                                        ],
                                     ))
                                     .child(ui::settings_group(
                                         "Wall",
                                         vec![
                                             ui::setting_row(
-                                                "Names",
+                                                tr("Names"),
                                                 ui::segmented(
                                                     NameMode::ALL
                                                         .iter()
@@ -98,7 +117,7 @@ pub fn settings_sheet() -> impl IntoElement {
                                                 ),
                                             ),
                                             ui::setting_row(
-                                                "Frame of new items",
+                                                tr("Frame of new items"),
                                                 ui::segmented(
                                                     Frame::ALL
                                                         .iter()
@@ -111,25 +130,25 @@ pub fn settings_sheet() -> impl IntoElement {
                                                 ),
                                             ),
                                             ui::setting_row(
-                                                "Snap to other items",
+                                                tr("Snap to other items"),
                                                 ui::toggle(
-                                                    "Snap",
+                                                    tr("Snap"),
                                                     move || app.store.with(|s| s.settings.snap),
                                                     set(|s, v| s.snap = v),
                                                 ),
                                             ),
                                             ui::setting_row(
-                                                "Dot grid",
+                                                tr("Dot grid"),
                                                 ui::toggle(
-                                                    "Dot grid",
+                                                    tr("Dot grid"),
                                                     move || app.store.with(|s| s.settings.grid),
                                                     set(|s, v| s.grid = v),
                                                 ),
                                             ),
                                             ui::setting_row(
-                                                "Play videos on walls",
+                                                tr("Play videos on walls"),
                                                 ui::toggle(
-                                                    "Play videos on walls",
+                                                    tr("Play videos on walls"),
                                                     move || {
                                                         app.store.with(|s| s.settings.wall_videos)
                                                     },
@@ -142,13 +161,12 @@ pub fn settings_sheet() -> impl IntoElement {
                                         "Slideshow",
                                         vec![ui::setting_row(
                                             move || {
-                                                SharedString::from(format!(
-                                                    "Each picture for {} s",
-                                                    app.store.with(|s| s
-                                                        .settings
-                                                        .slideshow_secs
-                                                        .round()
-                                                        as i32)
+                                                let n = app.store.with(|s| {
+                                                    s.settings.slideshow_secs.round() as i32
+                                                });
+                                                SharedString::from(trf(
+                                                    "Each picture for {n} s",
+                                                    &[("n", &n)],
                                                 ))
                                             },
                                             nsh_base::slider()
@@ -156,7 +174,7 @@ pub fn settings_sheet() -> impl IntoElement {
                                                 .min(2.0)
                                                 .max(15.0)
                                                 .step(1.0)
-                                                .accessibility_label("Seconds per picture")
+                                                .accessibility_label(tr("Seconds per picture"))
                                                 .value(move || {
                                                     Some(nsh_base::SliderValue::Single(
                                                         app.store
@@ -179,17 +197,19 @@ pub fn settings_sheet() -> impl IntoElement {
                                         vec![ui::setting_row(
                                             move || {
                                                 SharedString::from(match cache.get() {
-                                                    Some(b) => format!(
-                                                        "Thumbnails take {}",
-                                                        bytes_label(b)
+                                                    Some(b) => trf(
+                                                        "Thumbnails take {size}",
+                                                        &[("size", &bytes_label(b))],
                                                     ),
-                                                    None => "Thumbnails".to_owned(),
+                                                    None => tr("Thumbnails"),
                                                 })
                                             },
-                                            ui::label_button(None, "Clear").on_press(move || {
-                                                app.clear_thumbs();
-                                                cache.set(Some(0));
-                                            }),
+                                            ui::label_button(None, tr("Clear")).on_press(
+                                                move || {
+                                                    app.clear_thumbs();
+                                                    cache.set(Some(0));
+                                                },
+                                            ),
                                         )],
                                     )),
                             ),
@@ -210,7 +230,7 @@ fn library_group(app: App) -> impl IntoElement {
                 .justify_between()
                 .px(px(4.0))
                 .child(
-                    text("Library folders")
+                    text(tr("Library folders"))
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().muted_foreground),
@@ -238,7 +258,7 @@ fn library_group(app: App) -> impl IntoElement {
                 .border_color(move || theme().foreground.opacity(0.06))
                 .child(when(
                     move || roots.with(Vec::is_empty),
-                    || view().p(px(12.0)).child(ui::caption("No folders yet.")),
+                    || view().p(px(12.0)).child(ui::caption(tr("No folders yet."))),
                 ))
                 .child(each(
                     roots,

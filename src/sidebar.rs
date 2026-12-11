@@ -9,6 +9,7 @@ use nsh_core::{
 
 use crate::{
     drawer::source_name,
+    i18n::{tr, trf},
     state::{App, Source, app},
     ui::{self, Icon},
 };
@@ -81,14 +82,14 @@ pub fn sidebar() -> View {
                                 move |_: &ContextMenuEvent| {
                                     let (reveal, remove) = (menu_root.clone(), menu_root.clone());
                                     let _ = popup_menu(vec![
-                                        MenuItem::new("Show in Finder").symbol("folder").on_select(
-                                            move || {
+                                        MenuItem::new(tr("Show in Finder"))
+                                            .symbol("folder")
+                                            .on_select(move || {
                                                 let _ =
                                                     reveal_path(std::path::PathBuf::from(&reveal));
-                                            },
-                                        ),
+                                            }),
                                         MenuItem::separator(),
-                                        MenuItem::new("Remove from Library")
+                                        MenuItem::new(tr("Remove from Library"))
                                             .symbol("minus.circle")
                                             .on_select(move || app.remove_root(&remove)),
                                     ]);
@@ -118,7 +119,7 @@ pub fn sidebar() -> View {
                 )
                 .child(view().flex_1().child(ui::caption(move || {
                     if app.scanning.get() {
-                        SharedString::from("Scanning…")
+                        SharedString::from(tr("Scanning…"))
                     } else {
                         SharedString::default()
                     }
@@ -157,11 +158,11 @@ fn board_menu(app: App, id: String) -> Vec<MenuItem> {
     let (rename, delete) = (id.clone(), id);
     let only = app.store.with_untracked(|s| s.boards.len() <= 1);
     vec![
-        MenuItem::new("Rename…")
+        MenuItem::new(tr("Rename…"))
             .symbol("pencil")
             .on_select(move || rename_board(app, rename.clone())),
         MenuItem::separator(),
-        MenuItem::new("Delete Wall")
+        MenuItem::new(tr("Delete Wall"))
             .symbol("trash")
             .disabled(only)
             .on_select(move || confirm_delete(app, delete.clone())),
@@ -180,10 +181,10 @@ pub fn rename_board(app: App, id: String) {
     let mut field = AlertDialogInput::default();
     field.default_value = name.into();
     let answer = alert_dialog()
-        .title("Rename Wall")
+        .title(tr("Rename Wall"))
         .input(field)
-        .cancel("cancel", "Cancel")
-        .action("ok", "Rename")
+        .cancel("cancel", tr("Cancel"))
+        .action("ok", tr("Rename"))
         .show();
     spawn(async move {
         if let Ok(r) = answer.await
@@ -204,10 +205,12 @@ fn confirm_delete(app: App, id: String) {
             .unwrap_or_default()
     });
     let answer = alert_dialog()
-        .title(format!("Delete “{name}”?"))
-        .description("Its items leave with it. The files stay in your library.")
-        .cancel("cancel", "Cancel")
-        .destructive("delete", "Delete")
+        .title(trf("Delete “{name}”?", &[("name", &name)]))
+        .description(tr(
+            "Its items leave with it. The files stay in your library.",
+        ))
+        .cancel("cancel", tr("Cancel"))
+        .destructive("delete", tr("Delete"))
         .show();
     spawn(async move {
         if matches!(answer.await, Ok(r) if r.action.as_deref() == Some("delete")) {

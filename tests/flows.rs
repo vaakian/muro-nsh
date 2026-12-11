@@ -235,3 +235,17 @@ fn the_palette_finds_and_runs_a_command() -> Result<(), String> {
     app.wait_for_gone("label:Command", Duration::from_secs(2))?;
     Ok(())
 }
+
+#[test]
+fn the_language_switches_live() -> Result<(), String> {
+    let mut app = start();
+    app.wait_for("My Wall")?;
+    app.press("label:Settings")?;
+    app.press("label:简体中文")?;
+    // The whole window speaks Chinese at once, the sheet still open.
+    app.wait_for("吸附到其他项目")?;
+    app.wait_for("label:新建墙")?;
+    app.press("label:English")?;
+    app.wait_for("Snap to other items")?;
+    Ok(())
+}

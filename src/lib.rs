@@ -6,6 +6,7 @@
 
 pub mod arrange;
 mod drawer;
+mod i18n;
 pub mod library;
 pub mod model;
 mod palette;
@@ -29,6 +30,7 @@ use nsh_core::{
 
 use crate::{
     arrange::Tool,
+    i18n::tr,
     model::{Frame, NameMode},
     state::{App as State, DRAWER_W, SIDEBAR_W},
     ui::{Icon, motion},
@@ -53,10 +55,22 @@ pub fn App() -> impl IntoElement {
     attributes.min_size = Some(Some(size(px(760.0), px(480.0))));
     app_window()
         .id("main")
-        .title("Muro")
+        .title(tr("Muro"))
         .default_size(size(px(1320.0), px(860.0)))
         .attributes(attributes)
-        .content(move || shell(app))
+        // The whole window is built again in another language: every text
+        // takes it at once, and the state lives on in `app`.
+        .content(move || {
+            let lang = computed(move || {
+                app.store
+                    .with(|s| s.settings.language)
+                    .resolve(nsh_core::element::locale().as_str())
+            });
+            dynamic(move || {
+                i18n::set(lang.get());
+                untracked(|| shell(app)).into_element()
+            })
+        })
 }
 
 fn shell(app: State) -> impl IntoElement {
@@ -150,9 +164,10 @@ fn shell(app: State) -> impl IntoElement {
                                 let n = app.items.with(Vec::len);
                                 let s = app.selection.with(Vec::len);
                                 SharedString::from(match (s, n) {
-                                    (0, 1) => "1 item".to_owned(),
-                                    (0, n) => format!("{n} items"),
-                                    (s, n) => format!("{s} of {n} selected"),
+                                    (0, n) => i18n::items(n),
+                                    (s, n) => {
+                                        i18n::trf("{s} of {n} selected", &[("s", &s), ("n", &n)])
+                                    }
                                 })
                             }))
                             .child(view().flex_1())
@@ -292,38 +307,40 @@ fn application_menu(app: State) {
     let sidebar = computed(move || app.store.with(|s| s.settings.sidebar));
     let drawer = computed(move || app.store.with(|s| s.settings.drawer));
     let edit = move |label: &str, keys: &str, role: MenuRole, f: fn(State)| {
-        MenuItem::new(label).shortcut(keys).on_select(move || {
-            if app.typing.get_untracked() {
-                perform_menu_role(role);
-            } else if app.viewer.with_untracked(Option::is_none) {
-                f(app);
-            }
-        })
+        MenuItem::new(i18n::tr(label))
+            .shortcut(keys)
+            .on_select(move || {
+                if app.typing.get_untracked() {
+                    perform_menu_role(role);
+                } else if app.viewer.with_untracked(Option::is_none) {
+                    f(app);
+                }
+            })
     };
     effect(move || {
         let (names, frame, sidebar, drawer) =
             (names.get(), frame.get(), sidebar.get(), drawer.get());
         set_application_menu(vec![
             MenuItem::submenu(
-                "File",
+                i18n::tr("File"),
                 [
-                    MenuItem::new("New Wall")
+                    MenuItem::new(tr("New Wall"))
                         .shortcut("mod+n")
                         .on_select(move || app.new_board()),
-                    MenuItem::new("Add Folder…")
+                    MenuItem::new(tr("Add Folder…"))
                         .shortcut("mod+o")
                         .on_select(move || app.ask_for_folders()),
-                    MenuItem::new("Command Palette…")
+                    MenuItem::new(tr("Command Palette…"))
                         .shortcut("mod+k")
                         .on_select(move || app.palette.update(|p| *p = !*p)),
-                    MenuItem::new("Settings…")
+                    MenuItem::new(tr("Settings…"))
                         .shortcut("mod+,")
                         .on_select(move || app.prefs.set(true)),
-                    MenuItem::new("Rescan Library")
+                    MenuItem::new(tr("Rescan Library"))
                         .shortcut("mod+r")
                         .on_select(move || app.rescan()),
                     MenuItem::separator(),
-                    MenuItem::new("Rename Wall…").on_select(move || {
+                    MenuItem::new(tr("Rename Wall…")).on_select(move || {
                         let id = app.store.with_untracked(|s| s.current.clone());
                         sidebar::rename_board(app, id);
                     }),
@@ -332,7 +349,7 @@ fn application_menu(app: State) {
                 ],
             ),
             MenuItem::submenu(
-                "Edit",
+                i18n::tr("Edit"),
                 [
                     edit("Undo", "mod+z", MenuRole::Undo, State::undo),
                     edit("Redo", "shift+mod+z", MenuRole::Redo, State::redo),
@@ -340,7 +357,7 @@ fn application_menu(app: State) {
                     edit("Cut", "mod+x", MenuRole::Cut, State::cut),
                     edit("Copy", "mod+c", MenuRole::Copy, State::copy),
                     edit("Paste", "mod+v", MenuRole::Paste, State::paste),
-                    MenuItem::new("Duplicate")
+                    MenuItem::new(tr("Duplicate"))
                         .shortcut("mod+d")
                         .on_select(move || app.duplicate()),
                     edit(
@@ -352,50 +369,50 @@ fn application_menu(app: State) {
                 ],
             ),
             MenuItem::submenu(
-                "Arrange",
+                i18n::tr("Arrange"),
                 [
-                    MenuItem::new("Bring to Front")
+                    MenuItem::new(tr("Bring to Front"))
                         .shortcut("mod+]")
                         .on_select(move || app.restack(true, true)),
-                    MenuItem::new("Send to Back")
+                    MenuItem::new(tr("Send to Back"))
                         .shortcut("mod+[")
                         .on_select(move || app.restack(false, true)),
                     MenuItem::separator(),
-                    MenuItem::new("Lock / Unlock")
+                    MenuItem::new(tr("Lock / Unlock"))
                         .shortcut("mod+l")
                         .on_select(move || app.toggle_lock()),
-                    MenuItem::submenu("Frame", wall::frame_items(app, Some(frame))),
+                    MenuItem::submenu(i18n::tr("Frame"), wall::frame_items(app, Some(frame))),
                     MenuItem::separator(),
                     MenuItem::submenu(
-                        "Layout",
+                        i18n::tr("Layout"),
                         Tool::LAYOUTS
                             .map(|t| MenuItem::new(t.name()).on_select(move || app.arrange(t))),
                     ),
                     MenuItem::submenu(
-                        "Tidy",
+                        i18n::tr("Tidy"),
                         Tool::TIDY
                             .map(|t| MenuItem::new(t.name()).on_select(move || app.arrange(t))),
                     ),
                     MenuItem::submenu(
-                        "Align",
+                        i18n::tr("Align"),
                         Tool::ALIGN
                             .map(|t| MenuItem::new(t.name()).on_select(move || app.arrange(t))),
                     ),
                 ],
             ),
             MenuItem::submenu(
-                "View",
+                i18n::tr("View"),
                 [
-                    MenuItem::new("Sidebar")
+                    MenuItem::new(tr("Sidebar"))
                         .checked(sidebar)
                         .shortcut("mod+\\")
                         .on_select(move || app.toggle_sidebar()),
-                    MenuItem::new("Library")
+                    MenuItem::new(tr("Library"))
                         .checked(drawer)
                         .shortcut("shift+mod+l")
                         .on_select(move || app.toggle_drawer()),
                     MenuItem::separator(),
-                    MenuItem::new("Zoom In")
+                    MenuItem::new(tr("Zoom In"))
                         .shortcut("mod+=")
                         .on_select(move || {
                             if app.viewer.with_untracked(Option::is_some) {
@@ -404,7 +421,7 @@ fn application_menu(app: State) {
                                 app.zoom_by(1.25)
                             }
                         }),
-                    MenuItem::new("Zoom Out")
+                    MenuItem::new(tr("Zoom Out"))
                         .shortcut("mod+-")
                         .on_select(move || {
                             if app.viewer.with_untracked(Option::is_some) {
@@ -413,7 +430,7 @@ fn application_menu(app: State) {
                                 app.zoom_by(0.8)
                             }
                         }),
-                    MenuItem::new("Actual Size")
+                    MenuItem::new(tr("Actual Size"))
                         .shortcut("mod+0")
                         .on_select(move || {
                             if app.viewer.with_untracked(Option::is_some) {
@@ -422,24 +439,24 @@ fn application_menu(app: State) {
                                 app.zoom_to(1.0)
                             }
                         }),
-                    MenuItem::new("Fit All").on_select(move || app.fit(false)),
-                    MenuItem::new("Fit Selection").on_select(move || app.fit(true)),
+                    MenuItem::new(tr("Fit All")).on_select(move || app.fit(false)),
+                    MenuItem::new(tr("Fit Selection")).on_select(move || app.fit(true)),
                     MenuItem::separator(),
                     MenuItem::submenu(
-                        "Names",
+                        i18n::tr("Names"),
                         NameMode::ALL.map(|n| {
                             MenuItem::new(n.name())
                                 .checked(names == n)
                                 .on_select(move || app.set_names(n))
                         }),
                     ),
-                    MenuItem::new("Present").on_select(move || app.view_wall(true)),
+                    MenuItem::new(tr("Present")).on_select(move || app.view_wall(true)),
                     MenuItem::separator(),
                     MenuItem::role(MenuRole::ToggleFullScreen),
                 ],
             ),
             MenuItem::submenu(
-                "Window",
+                i18n::tr("Window"),
                 [
                     MenuItem::role(MenuRole::Minimize),
                     MenuItem::role(MenuRole::Zoom),

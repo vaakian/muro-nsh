@@ -12,6 +12,7 @@ use nsh_core::{
 
 use crate::{
     arrange::{Rect, Tool},
+    i18n::{tr, trf},
     library::duration_label,
     model::{Frame, Kind, Media, NameMode, POLAROID_BOTTOM, POLAROID_PAD, Placement, url_path},
     state::{App, Order, app},
@@ -290,17 +291,17 @@ fn empty_state(app: App) -> impl IntoElement {
         .pointer_events(PointerEvents::BoxNone)
         .child(ui::icon_sized(Icon::Wall, 40.0).text_color(move || theme().muted_foreground))
         .child(
-            text("This wall is empty")
+            text(tr("This wall is empty"))
                 .text_lg()
                 .font_weight(FontWeight::SEMIBOLD),
         )
         .child(ui::caption(move || {
             if app.library.with(|l| l.list.is_empty()) {
-                "Add a folder of photos and videos to start.".into()
+                tr("Add a folder of photos and videos to start.").into()
             } else {
-                SharedString::from(
+                SharedString::from(tr(
                     "Drag photos from the library, double-click them, or drop files here.",
-                )
+                ))
             }
         }))
         .child(when(
@@ -571,7 +572,7 @@ fn play_mark(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
         .transition_opacity()
         .duration(motion::INSTANT)
         .role(AccessibilityRole::Button)
-        .label(move || if playing.get() { "Pause" } else { "Play" })
+        .label(move || tr(if playing.get() { "Pause" } else { "Play" }))
         .on_press(move || {
             let uid = uid.clone();
             app.toggled.update(|t| {
@@ -758,7 +759,7 @@ fn rotate_knob(app: App, p: ReadSignal<Placement>, media: Memo<Option<Media>>) -
                 .shadow_sm()
                 .hit_slop(EdgeInsets::all(px(6.0)))
                 .cursor(nsh_core::Cursor::Crosshair)
-                .label("Rotate")
+                .label(tr("Rotate"))
                 .claim_touches(TouchClaim::on_start())
                 .on_responder_grant(move |e: &ResponderEvent| {
                     app.checkpoint();
@@ -814,59 +815,59 @@ pub fn item_menu(app: App) -> Vec<MenuItem> {
     let media_id = sel.first().map(|p| p.media_id.clone());
     let favorite = media_id.as_deref().is_some_and(|id| app.is_favorite(id));
     let mut items = vec![
-        MenuItem::new("Open in Viewer")
+        MenuItem::new(tr("Open in Viewer"))
             .symbol("arrow.up.left.and.arrow.down.right")
             .on_select(move || app.view_wall(false)),
         MenuItem::separator(),
-        MenuItem::new("Bring to Front")
+        MenuItem::new(tr("Bring to Front"))
             .symbol("square.3.layers.3d.top.filled")
             .on_select(move || app.restack(true, true)),
-        MenuItem::new("Bring Forward").on_select(move || app.restack(true, false)),
-        MenuItem::new("Send Backward").on_select(move || app.restack(false, false)),
-        MenuItem::new("Send to Back")
+        MenuItem::new(tr("Bring Forward")).on_select(move || app.restack(true, false)),
+        MenuItem::new(tr("Send Backward")).on_select(move || app.restack(false, false)),
+        MenuItem::new(tr("Send to Back"))
             .symbol("square.3.layers.3d.bottom.filled")
             .on_select(move || app.restack(false, true)),
         MenuItem::separator(),
-        MenuItem::new("Rotate Right")
+        MenuItem::new(tr("Rotate Right"))
             .symbol("rotate.right")
             .on_select(move || app.rotate_by(15.0)),
-        MenuItem::new("Rotate Left")
+        MenuItem::new(tr("Rotate Left"))
             .symbol("rotate.left")
             .on_select(move || app.rotate_by(-15.0)),
-        MenuItem::new("Flip")
+        MenuItem::new(tr("Flip"))
             .symbol("arrow.left.and.right.righttriangle.left.righttriangle.right")
             .on_select(move || app.flip()),
-        MenuItem::submenu("Frame", frame_items(app, frame)),
+        MenuItem::submenu(tr("Frame"), frame_items(app, frame)),
     ];
     if moves {
         items.push(
-            MenuItem::new("Play / Pause")
+            MenuItem::new(tr("Play / Pause"))
                 .symbol("playpause")
                 .on_select(move || app.toggle_play()),
         );
     }
     items.extend([
         MenuItem::separator(),
-        MenuItem::new(if locked { "Unlock" } else { "Lock" })
+        MenuItem::new(tr(if locked { "Unlock" } else { "Lock" }))
             .symbol(if locked { "lock.open" } else { "lock" })
             .on_select(move || app.toggle_lock()),
-        MenuItem::new("Duplicate")
+        MenuItem::new(tr("Duplicate"))
             .symbol("plus.square.on.square")
             .on_select(move || app.duplicate()),
     ]);
     if one && let Some(id) = media_id.clone() {
         items.push(
             MenuItem::new(if favorite {
-                "Remove from Favorites"
+                tr("Remove from Favorites")
             } else {
-                "Add to Favorites"
+                tr("Add to Favorites")
             })
             .symbol(if favorite { "heart.slash" } else { "heart" })
             .on_select(move || app.toggle_favorite(&id)),
         );
         if let Some(m) = app.media(media_id.as_deref().unwrap_or_default()) {
             items.push(
-                MenuItem::new("Show in Finder")
+                MenuItem::new(tr("Show in Finder"))
                     .symbol("folder")
                     .on_select(move || {
                         let _ = reveal_path(std::path::PathBuf::from(&m.path));
@@ -876,7 +877,7 @@ pub fn item_menu(app: App) -> Vec<MenuItem> {
     }
     items.extend([
         MenuItem::separator(),
-        MenuItem::new("Remove from Wall")
+        MenuItem::new(tr("Remove from Wall"))
             .symbol("trash")
             .on_select(move || app.remove_selected()),
     ]);
@@ -911,7 +912,7 @@ pub fn selection_bar(app: App) -> impl IntoElement {
                     .unwrap_or_default()
             })
         } else {
-            SharedString::from(format!("{n} items"))
+            SharedString::from(crate::i18n::items(n))
         }
     };
     let locked = computed(move || {
@@ -1002,7 +1003,7 @@ pub fn tool_bar(app: App) -> impl IntoElement {
             ui::label_button(None, move || SharedString::from(format!("{}%", zoom.get())))
                 .w(px(58.0))
                 .justify_center()
-                .accessibility_label("Actual Size")
+                .accessibility_label(tr("Actual Size"))
                 .on_press(move || app.zoom_to(1.0)),
         )
         .child(
@@ -1023,9 +1024,9 @@ fn arrange_popover(app: App) -> impl IntoElement {
     let scope = move || {
         let n = app.selection.with(Vec::len);
         if n == 0 {
-            format!("All {} items", app.items.with(Vec::len))
+            trf("All {n} items", &[("n", &app.items.with(Vec::len))])
         } else {
-            format!("{n} selected")
+            trf("{n} selected", &[("n", &n)])
         }
     };
     let tool = move |t: Tool| {
@@ -1046,7 +1047,7 @@ fn arrange_popover(app: App) -> impl IntoElement {
     let group = move |title: &'static str, tools: &'static [Tool]| {
         view()
             .gap(px(4.0))
-            .child(ui::caption(title).font_weight(FontWeight::SEMIBOLD))
+            .child(ui::caption(tr(title)).font_weight(FontWeight::SEMIBOLD))
             .child(
                 view()
                     .flex_row()
@@ -1057,7 +1058,7 @@ fn arrange_popover(app: App) -> impl IntoElement {
     };
     popover()
         .offset(px(10.0))
-        .trigger(ui::label_button(Some(Icon::Wand), "Arrange").accessibility_label("Arrange"))
+        .trigger(ui::label_button(Some(Icon::Wand), tr("Arrange")).accessibility_label(tr("Arrange")))
         .child(
             ui::glass_panel()
                 .w(px(372.0))
@@ -1068,7 +1069,7 @@ fn arrange_popover(app: App) -> impl IntoElement {
                         .flex_row()
                         .justify_between()
                         .items_center()
-                        .child(text("Arrange").font_weight(FontWeight::SEMIBOLD))
+                        .child(text(tr("Arrange")).font_weight(FontWeight::SEMIBOLD))
                         .child(ui::caption(move || SharedString::from(scope()))),
                 )
                 .child(
@@ -1076,7 +1077,7 @@ fn arrange_popover(app: App) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap(px(8.0))
-                        .child(ui::caption("Order by"))
+                        .child(ui::caption(tr("Order by")))
                         .child(
                             ui::label_button(Some(Icon::Sort), move || SharedString::from(app.arrange_order.get().name())).on_press(
                                 move || {
@@ -1094,7 +1095,7 @@ fn arrange_popover(app: App) -> impl IntoElement {
                 .child(group("Layout", &Tool::LAYOUTS))
                 .child(group("Tidy", &Tool::TIDY))
                 .child(when(move || app.selection.with(|s| s.len() >= 2), move || group("Align", &Tool::ALIGN)))
-                .child(ui::caption("Tools work on the selection, or on the whole wall when nothing is selected. ⌘Z undoes.")),
+                .child(ui::caption(tr("Tools work on the selection, or on the whole wall when nothing is selected. ⌘Z undoes."))),
         )
 }
 

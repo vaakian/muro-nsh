@@ -153,7 +153,8 @@ impl Tool {
         Tool::DistributeV,
     ];
 
-    pub fn name(self) -> &'static str {
+    /// Its name in English, the key of its translations.
+    pub fn english(self) -> &'static str {
         match self {
             Tool::Grid => "Grid",
             Tool::Masonry => "Masonry",
@@ -180,6 +181,11 @@ impl Tool {
             Tool::Smaller => "Smaller",
             Tool::Larger => "Larger",
         }
+    }
+
+    /// Its name in the app's language.
+    pub fn name(self) -> String {
+        crate::i18n::tr(self.english())
     }
 
     /// Whether it lays the items out anew (and so takes an order).

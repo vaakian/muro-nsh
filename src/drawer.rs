@@ -8,6 +8,7 @@ use nsh_core::{
 };
 
 use crate::{
+    i18n::{tr, trf},
     model::{Kind, Media},
     state::{App, Carry, Sort, Source, app},
     ui::{self, Icon, motion},
@@ -17,10 +18,10 @@ use crate::{
 /// What a source is called.
 pub fn source_name(app: App, source: &Source) -> String {
     match source {
-        Source::All => "All Media".into(),
-        Source::Photos => "Photos".into(),
-        Source::Videos => "Videos".into(),
-        Source::Favorites => "Favorites".into(),
+        Source::All => tr("All Media"),
+        Source::Photos => tr("Photos"),
+        Source::Videos => tr("Videos"),
+        Source::Favorites => tr("Favorites"),
         Source::Folder(root) => {
             let _ = app;
             std::path::Path::new(root)
@@ -50,7 +51,7 @@ pub fn drawer() -> View {
                 .window_drag(true)
                 .child(
                     ui::label_button(Some(Icon::Library), title)
-                        .accessibility_label("Source")
+                        .accessibility_label(tr("Source"))
                         .on_press(move || {
                             let _ = popup_menu(source_items(app));
                         }),
@@ -79,9 +80,9 @@ pub fn drawer() -> View {
             move || {
                 let n = shown.with(Vec::len);
                 if app.scanning.get() {
-                    "Scanning…".to_owned()
+                    tr("Scanning…")
                 } else {
-                    format!("Search {n}")
+                    trf("Search {n}", &[("n", &n)])
                 }
             },
             app.typing,
@@ -103,11 +104,11 @@ pub fn drawer() -> View {
                     .gap(px(8.0))
                     .child(ui::caption(move || {
                         if app.scanning.get() {
-                            SharedString::from("Scanning your folders…")
+                            SharedString::from(tr("Scanning your folders…"))
                         } else if app.library.with(|l| l.list.is_empty()) {
-                            "Your library is empty.".into()
+                            tr("Your library is empty.").into()
                         } else {
-                            "Nothing matches.".into()
+                            tr("Nothing matches.").into()
                         }
                     }))
                     .child(when(
@@ -268,7 +269,12 @@ fn tile(
         ))
         .child(when(
             move || media.with(|m| m.as_ref().is_some_and(|m| m.kind == Kind::Animated)),
-            || ui::badge("GIF").absolute().right(px(6.0)).bottom(px(6.0)),
+            || {
+                ui::badge(tr("GIF"))
+                    .absolute()
+                    .right(px(6.0))
+                    .bottom(px(6.0))
+            },
         ))
         .child(
             view()
@@ -304,10 +310,10 @@ fn tile_menu(app: App, shown: Memo<Vec<Media>>, index: usize, m: Media) -> Vec<M
     let favorite = app.is_favorite(&m.id);
     let (id, id2, path) = (m.id.clone(), m.id.clone(), m.path.clone());
     vec![
-        MenuItem::new("Add to Wall")
+        MenuItem::new(tr("Add to Wall"))
             .symbol("plus.rectangle.on.rectangle")
             .on_select(move || app.place(std::slice::from_ref(&id), None)),
-        MenuItem::new("Open in Viewer")
+        MenuItem::new(tr("Open in Viewer"))
             .symbol("arrow.up.left.and.arrow.down.right")
             .on_select(move || {
                 let ids = shown.with_untracked(|v| v.iter().map(|m| m.id.clone()).collect());
@@ -315,13 +321,13 @@ fn tile_menu(app: App, shown: Memo<Vec<Media>>, index: usize, m: Media) -> Vec<M
             }),
         MenuItem::separator(),
         MenuItem::new(if favorite {
-            "Remove from Favorites"
+            tr("Remove from Favorites")
         } else {
-            "Add to Favorites"
+            tr("Add to Favorites")
         })
         .symbol(if favorite { "heart.slash" } else { "heart" })
         .on_select(move || app.toggle_favorite(&id2)),
-        MenuItem::new("Show in Finder")
+        MenuItem::new(tr("Show in Finder"))
             .symbol("folder")
             .on_select(move || {
                 let _ = reveal_path(std::path::PathBuf::from(&path));

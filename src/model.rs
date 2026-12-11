@@ -127,7 +127,8 @@ impl Frame {
         Frame::Float,
     ];
 
-    pub fn name(self) -> &'static str {
+    /// Its name in English, the key of its translations.
+    pub fn english(self) -> &'static str {
         match self {
             Frame::Plain => "Plain",
             Frame::Rounded => "Rounded",
@@ -135,6 +136,11 @@ impl Frame {
             Frame::Circle => "Circle",
             Frame::Float => "Floating",
         }
+    }
+
+    /// Its name in the app's language.
+    pub fn name(self) -> String {
+        crate::i18n::tr(self.english())
     }
 }
 
@@ -289,12 +295,18 @@ pub enum NameMode {
 impl NameMode {
     pub const ALL: [NameMode; 3] = [NameMode::Off, NameMode::Hover, NameMode::Always];
 
-    pub fn name(self) -> &'static str {
+    /// Its name in English, the key of its translations.
+    pub fn english(self) -> &'static str {
         match self {
             NameMode::Off => "Off",
             NameMode::Hover => "On Hover",
             NameMode::Always => "Always",
         }
+    }
+
+    /// Its name in the app's language.
+    pub fn name(self) -> String {
+        crate::i18n::tr(self.english())
     }
 }
 
@@ -310,12 +322,18 @@ pub enum Look {
 impl Look {
     pub const ALL: [Look; 3] = [Look::System, Look::Light, Look::Dark];
 
-    pub fn name(self) -> &'static str {
+    /// Its name in English, the key of its translations.
+    pub fn english(self) -> &'static str {
         match self {
             Look::System => "System",
             Look::Light => "Light",
             Look::Dark => "Dark",
         }
+    }
+
+    /// Its name in the app's language.
+    pub fn name(self) -> String {
+        crate::i18n::tr(self.english())
     }
 }
 
@@ -333,6 +351,7 @@ pub struct Settings {
     pub drawer: bool,
     pub slideshow_secs: f32,
     pub look: Look,
+    pub language: crate::i18n::LangPref,
 }
 
 impl Default for Settings {
@@ -347,6 +366,7 @@ impl Default for Settings {
             drawer: true,
             slideshow_secs: 4.0,
             look: Look::System,
+            language: crate::i18n::LangPref::System,
         }
     }
 }

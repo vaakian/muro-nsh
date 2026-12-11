@@ -7,6 +7,7 @@ use nsh_core::{keymap::When, prelude::*};
 
 use crate::{
     arrange::Tool,
+    i18n::{tr, trf},
     model::{Frame, NameMode},
     state::{App, app},
     ui::{self, Icon},
@@ -34,7 +35,7 @@ fn cmd(
     run: impl Fn(App) + 'static,
 ) -> Command {
     Command {
-        title: title.into(),
+        title: tr(&title.into()),
         group,
         keys,
         run: Rc::new(run),
@@ -116,7 +117,7 @@ pub fn commands(app: App) -> Vec<Command> {
         const KEYS: [&str; 5] = ["alt+1", "alt+2", "alt+3", "alt+4", "alt+5"];
         out.push(cmd(
             "Frame",
-            format!("Frame: {}", f.name()),
+            trf("Frame: {frame}", &[("frame", &f.name())]),
             Some(KEYS[i]),
             move |a| a.set_frame(f),
         ));
@@ -124,7 +125,7 @@ pub fn commands(app: App) -> Vec<Command> {
     for n in NameMode::ALL {
         out.push(cmd(
             "View",
-            format!("Names: {}", n.name()),
+            trf("Names: {mode}", &[("mode", &n.name())]),
             None,
             move |a| a.set_names(n),
         ));
@@ -136,7 +137,7 @@ pub fn commands(app: App) -> Vec<Command> {
     {
         out.push(cmd(
             "Arrange",
-            format!("Arrange: {}", t.name()),
+            trf("Arrange: {tool}", &[("tool", &t.name())]),
             None,
             move |a| a.arrange(t),
         ));
@@ -148,9 +149,12 @@ pub fn commands(app: App) -> Vec<Command> {
             .collect::<Vec<_>>()
     });
     for (id, name) in walls {
-        out.push(cmd("Walls", format!("Go to {name}"), None, move |a| {
-            a.select_board(&id)
-        }));
+        out.push(cmd(
+            "Walls",
+            trf("Go to {name}", &[("name", &name)]),
+            None,
+            move |a| a.select_board(&id),
+        ));
     }
     out
 }
@@ -214,7 +218,7 @@ pub fn palette() -> impl IntoElement {
     on_key_with("down", options.clone(), move |_| step(1));
     on_key_with("up", options, move |_| step(-1));
     nsh_base::dialog()
-        .label("Commands")
+        .label(tr("Commands"))
         .on_cancel(move || app.palette.set(false))
         .child(
             view()
@@ -246,8 +250,8 @@ pub fn palette() -> impl IntoElement {
                                         .flex_1()
                                         .text_size(px(17.0))
                                         .text_color(move || theme().foreground)
-                                        .placeholder("Type a command or a wall…")
-                                        .label("Command")
+                                        .placeholder(tr("Type a command or a wall…"))
+                                        .label(tr("Command"))
                                         .auto_focus(true)
                                         .value(move || query.get())
                                         .on_change(move |t: &str| {
@@ -273,7 +277,7 @@ pub fn palette() -> impl IntoElement {
                                         || {
                                             view()
                                                 .p(px(14.0))
-                                                .child(ui::caption("No command matches."))
+                                                .child(ui::caption(tr("No command matches.")))
                                         },
                                     ))
                                     .child(each(
@@ -303,7 +307,7 @@ pub fn palette() -> impl IntoElement {
                                                         .flex_1()
                                                         .number_of_lines(1),
                                                 )
-                                                .child(ui::caption(c.group))
+                                                .child(ui::caption(tr(c.group)))
                                                 .child(c.keys.map(|k| {
                                                     text(key_label(k))
                                                         .text_xs()
