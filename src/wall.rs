@@ -63,6 +63,7 @@ pub fn wall() -> impl IntoElement {
         .bg(move || theme().background)
         .on_layout(move |b: &Bounds<Points>| app.view_size.set((b.size.width.0, b.size.height.0)))
         .on_wheel(move |e: &WheelEvent| {
+            app.stop_animating();
             let d = e.delta.points(px(16.0));
             app.origin.set((
                 e.page_position.x.0 - e.position.x.0,
@@ -80,6 +81,7 @@ pub fn wall() -> impl IntoElement {
             }
         })
         .on_pinch(move |e: &PinchEvent| {
+            app.stop_animating();
             let factor = (1.0 + e.delta.0).clamp(0.5, 2.0);
             app.cam
                 .update(|c| c.zoom_about(factor, e.position.x.0, e.position.y.0));
@@ -383,8 +385,16 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
         .shadow_sm()
         .style_when(move || frame.get() == Frame::Polaroid, |s| s.shadow_md())
         .style_when(move || frame.get() == Frame::Float, |s| s.shadow_2xl())
-        .transition_opacity()
-        .duration(motion::FAST)
+        // Glides only after a discrete edit; a drag moves it at once.
+        .transition()
+        .duration(move || {
+            if app.animating.get() {
+                motion::SLOW
+            } else {
+                0.0
+            }
+        })
+        .ease_out()
         .on_mouse_enter(move |_: &MouseEvent| app.hover.set(Some(uid_enter.clone())))
         .on_mouse_leave(move |_: &MouseEvent| app.hover.set(None))
         .on_context_menu(move |_: &ContextMenuEvent| {
@@ -438,6 +448,7 @@ fn item(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
                     return;
                 }
                 moved.replace(true);
+                app.stop_animating();
                 app.checkpoint();
             }
             let starts = starts.get();
@@ -646,6 +657,16 @@ fn selection_outline(app: App, p: ReadSignal<Placement>) -> impl IntoElement {
         .h(move || px(rect.get().h + 3.0))
         .rotate(move || deg(rect.get().rot))
         .z_index(1_000_000)
+        // Glides only after a discrete edit; a drag moves it at once.
+        .transition()
+        .duration(move || {
+            if app.animating.get() {
+                motion::SLOW
+            } else {
+                0.0
+            }
+        })
+        .ease_out()
         .border(px(1.5))
         .border_color(move || theme().primary)
         .rounded(px(3.0))
@@ -695,6 +716,7 @@ fn corner(
         })
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(move |_: &ResponderEvent| {
+            app.stop_animating();
             app.checkpoint();
             start.replace(Some(p.get_untracked()));
         })
@@ -762,6 +784,7 @@ fn rotate_knob(app: App, p: ReadSignal<Placement>, media: Memo<Option<Media>>) -
                 .label(tr("Rotate"))
                 .claim_touches(TouchClaim::on_start())
                 .on_responder_grant(move |e: &ResponderEvent| {
+                    app.stop_animating();
                     app.checkpoint();
                     let s = p.get_untracked();
                     let m = media.get_untracked();

@@ -209,6 +209,10 @@ pub struct App {
     /// The viewer's zoom (1 fits the picture in the window) and pan, in points.
     pub viewer_zoom: Signal<f32>,
     pub viewer_pan: Signal<(f32, f32)>,
+    /// Items and the camera glide to where a discrete edit put them
+    /// (arranging, undo, fitting), never after a drag.
+    pub animating: Signal<bool>,
+    animation_gen: Stored<u64>,
     /// The command palette is open.
     pub palette: Signal<bool>,
     /// The Settings sheet is open.
@@ -284,6 +288,8 @@ impl App {
             wall_ref: element_ref(),
             prefs: signal(false),
             palette: signal(false),
+            animating: signal(false),
+            animation_gen: stored(0),
             viewer_zoom: signal(1.0),
             viewer_pan: signal((0.0, 0.0)),
             space_panned: stored(false),
@@ -319,6 +325,31 @@ impl App {
                 let _ = blocking(move || snapshot.save(&path)).await;
             });
         });
+    }
+
+    /// Lets the next changes glide into place, for a moment.
+    pub fn animate(self) {
+        let generation = self.animation_gen.with(|g| {
+            *g += 1;
+            *g
+        });
+        self.animating.set(true);
+        self.in_root(move || {
+            spawn(async move {
+                timer(Duration::from_millis(450)).await;
+                if self.animation_gen.get() == generation {
+                    self.animating.set(false);
+                }
+            });
+        });
+    }
+
+    /// Direct manipulation starts: nothing glides.
+    pub fn stop_animating(self) {
+        self.animation_gen.with(|g| *g += 1);
+        if self.animating.get_untracked() {
+            self.animating.set(false);
+        }
     }
 
     /// Runs `f` under the root, so tasks it starts outlive the view that asked.
@@ -742,6 +773,7 @@ impl App {
     }
 
     fn step_history(self, back: bool) {
+        self.animate();
         let id = self.store.with_untracked(|s| s.current.clone());
         let now = self.items.get_untracked();
         let mut restored = None;
@@ -867,6 +899,7 @@ impl App {
     }
 
     pub fn remove_selected(self) {
+        self.animate();
         let sel = self.selection.get_untracked();
         if sel.is_empty() {
             return;
@@ -907,6 +940,7 @@ impl App {
     }
 
     fn paste_items(self, items: Vec<Placement>, offset: f32) {
+        self.animate();
         if items.is_empty() {
             return;
         }
@@ -938,6 +972,7 @@ impl App {
 
     /// Moves the selection up or down the layers: `to_end` to the front or back.
     pub fn restack(self, up: bool, to_end: bool) {
+        self.animate();
         let sel = self.selection.get_untracked();
         if sel.is_empty() {
             return;
@@ -975,6 +1010,7 @@ impl App {
     }
 
     pub fn rotate_by(self, degrees: f32) {
+        self.animate();
         let sel = self.selection.get_untracked();
         self.checkpoint();
         self.edit_each(&sel, |p, _| {
@@ -983,12 +1019,14 @@ impl App {
     }
 
     pub fn flip(self) {
+        self.animate();
         let sel = self.selection.get_untracked();
         self.checkpoint();
         self.edit_each(&sel, |p, _| p.flip = !p.flip);
     }
 
     pub fn set_frame(self, frame: Frame) {
+        self.animate();
         let sel = self.selection.get_untracked();
         if sel.is_empty() {
             self.store.update(|s| s.settings.frame = frame);
@@ -1004,6 +1042,7 @@ impl App {
     }
 
     pub fn toggle_lock(self) {
+        self.animate();
         let sel = self.selected_untracked();
         let lock = sel.iter().any(|p| !p.locked);
         let uids: Vec<String> = sel.into_iter().map(|p| p.uid).collect();
@@ -1069,6 +1108,7 @@ impl App {
 
     /// Arranges the selection, or the whole wall when nothing is selected.
     pub fn arrange(self, tool: Tool) {
+        self.animate();
         let uids = self.targets();
         let lib = self.library.get_untracked();
         let mut chosen: Vec<Placement> = self.items.with_untracked(|i| {
@@ -1202,6 +1242,7 @@ impl App {
     }
 
     pub fn zoom_by(self, factor: f32) {
+        self.animate();
         let (cx, cy) = self.visible().center();
         self.cam.update(|c| c.zoom_about(factor, cx, cy));
     }
@@ -1213,6 +1254,7 @@ impl App {
 
     /// Shows all the items, or the selected ones.
     pub fn fit(self, selection_only: bool) {
+        self.animate();
         let lib = self.library.get_untracked();
         let sel = self.selection.get_untracked();
         let rects: Vec<Rect> = self.items.with_untracked(|i| {

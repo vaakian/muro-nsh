@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Thumbnails cached on disk, made by the system's `sips` (HEIC, WebP, RAW) and Quick Look's posters when FFmpeg is missing; the wall shows the file itself once an item is large.
+- Order layouts by color.
+- Snapping guides: items meet each other's edges and centers while dragged; hold ⌘ to move freely.
+- Pan with Space-drag or the middle button; a tap of Space still plays or pauses.
+- A dot grid on the wall.
+- The Settings sheet (⌘,): language, appearance, names, the frame of new items, snapping, the dot grid, videos on walls, slideshow timing, library folders and the thumbnail cache.
+- The sidebar folds to a rail of wall covers and library icons (⌘\).
+- The command palette (⌘K), with a button in the header.
+- The viewer zooms and pans (pinch, ⌘-scroll, double-click, = − 0), shows a filmstrip, and drifts slowly in a slideshow (Ken Burns).
+- English and 简体中文, following the system or chosen in Settings, switching live.
+- Items glide into place after arranging, undo and redo, fitting and menu edits, never after a drag.
+
 ## v0.1.0
 
 The first build of Muro on Native Shell (NSH): a port of the MyGo app to Rust, on AppKit with Liquid Glass.
