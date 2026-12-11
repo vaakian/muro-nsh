@@ -181,6 +181,17 @@ fn the_viewer_opens_steps_and_closes() -> Result<(), String> {
     };
     app.press_key("right")?;
     app.wait_for(second)?;
+    // The filmstrip goes straight to an item.
+    let target = if second == "1 of 2" {
+        "label:Show item 2"
+    } else {
+        "label:Show item 1"
+    };
+    app.press(target)?;
+    app.wait_for(first)?;
+    // Zoom in, then out: Zoom Out is only on while zoomed.
+    app.press("label:Zoom In")?;
+    app.press("label:Zoom Out")?;
     app.press("label:Close")?;
     app.wait_for_gone("label:Next", Duration::from_secs(2))?;
     Ok(())

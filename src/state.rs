@@ -194,6 +194,9 @@ pub struct App {
     pub guides: Signal<Vec<arrange::Guide>>,
     /// Space is held: drags pan the wall.
     pub space_held: Signal<bool>,
+    /// The viewer's zoom (1 fits the picture in the window) and pan, in points.
+    pub viewer_zoom: Signal<f32>,
+    pub viewer_pan: Signal<(f32, f32)>,
     /// The command palette is open.
     pub palette: Signal<bool>,
     /// The Settings sheet is open.
@@ -261,6 +264,8 @@ impl App {
             wall_ref: element_ref(),
             prefs: signal(false),
             palette: signal(false),
+            viewer_zoom: signal(1.0),
+            viewer_pan: signal((0.0, 0.0)),
             space_panned: stored(false),
             clipboard: stored(Vec::new()),
             history: stored(HashMap::new()),
@@ -1235,7 +1240,30 @@ impl App {
         );
     }
 
+    /// Zooms the viewer's picture by `factor`, about its center; back to fit
+    /// at 1 or less.
+    pub fn viewer_zoom_by(self, factor: f32) {
+        let z = (self.viewer_zoom.get_untracked() * factor).clamp(1.0, 8.0);
+        batch(|| {
+            if z <= 1.0 {
+                self.viewer_pan.set((0.0, 0.0));
+            } else {
+                let f = z / self.viewer_zoom.get_untracked();
+                self.viewer_pan.update(|p| *p = (p.0 * f, p.1 * f));
+            }
+            self.viewer_zoom.set(z);
+        });
+    }
+
+    pub fn viewer_fit(self) {
+        batch(|| {
+            self.viewer_zoom.set(1.0);
+            self.viewer_pan.set((0.0, 0.0));
+        });
+    }
+
     pub fn viewer_step(self, by: isize) {
+        self.viewer_fit();
         self.viewer.update(|v| {
             if let Some(v) = v {
                 let n = v.ids.len() as isize;
@@ -1244,7 +1272,20 @@ impl App {
         });
     }
 
+    /// Shows the viewer's item at `index`.
+    pub fn viewer_go(self, index: usize) {
+        self.viewer_fit();
+        self.viewer.update(|v| {
+            if let Some(v) = v
+                && index < v.ids.len()
+            {
+                v.index = index;
+            }
+        });
+    }
+
     pub fn close_viewer(self) {
+        self.viewer_fit();
         self.viewer.set(None);
     }
 

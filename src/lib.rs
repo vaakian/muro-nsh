@@ -118,118 +118,136 @@ fn shell(app: State) -> impl IntoElement {
         })
         .bg(move || theme().background)
         .text_color(move || theme().foreground)
-        .child(wall::wall())
-        // The header: the wall's name, and the window's drag area.
-        .child(
-            view()
-                .absolute()
-                .top(px(0.0))
-                .left(move || px(left()))
-                .right(move || px(right()))
-                .h(px(52.0))
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .px(px(12.0))
-                .window_drag(true)
-                .child(
-                    text(move || SharedString::from(app.board_name()))
-                        .text_size(px(15.0))
-                        .font_weight(FontWeight::BOLD)
-                        .number_of_lines(1),
-                )
-                .child(ui::caption(move || {
-                    let n = app.items.with(Vec::len);
-                    let s = app.selection.with(Vec::len);
-                    SharedString::from(match (s, n) {
-                        (0, 1) => "1 item".to_owned(),
-                        (0, n) => format!("{n} items"),
-                        (s, n) => format!("{s} of {n} selected"),
-                    })
-                }))
-                .child(view().flex_1())
-                .child(
-                    ui::glass_bar()
-                        .child(when(sidebar_on, move || {
-                            ui::icon_button(Icon::Sidebar, "Hide Sidebar", Some("mod+\\"))
-                                .on_press(move || app.toggle_sidebar())
-                        }))
-                        .child(
-                            ui::icon_button(Icon::Search, "Commands", Some("mod+k"))
-                                .on_press(move || app.palette.set(true)),
-                        )
-                        .child(
-                            ui::icon_button(Icon::Present, "Present", Some("p"))
-                                .disabled(move || app.items.with(Vec::is_empty))
-                                .on_press(move || app.view_wall(true)),
-                        )
-                        .child(
-                            ui::icon_button(Icon::Library, "Library", Some("shift+mod+l"))
-                                .selected(drawer_on)
-                                .on_press(move || app.toggle_drawer()),
-                        ),
-                ),
-        )
-        // The bar over the selection, under the header.
-        .child(
-            view()
-                .absolute()
-                .top(px(58.0))
-                .left(move || px(left()))
-                .right(move || px(right()))
-                .items_center()
-                .pointer_events(PointerEvents::BoxNone)
-                .opacity(move || if has_selection.get() { 1.0_f32 } else { 0.0 })
-                .translate_y(move || px(if has_selection.get() { 0.0 } else { -8.0 }))
-                .transition()
-                .duration(motion::BASE)
-                .ease_out()
-                .child(when(has_selection, move || wall::selection_bar(app))),
-        )
-        // The tool bar at the bottom.
-        .child(
-            view()
-                .absolute()
-                .bottom(px(14.0))
-                .left(move || px(left()))
-                .right(move || px(right()))
-                .items_center()
-                .pointer_events(PointerEvents::BoxNone)
-                .child(wall::tool_bar(app)),
-        )
-        // The sidebar, or folded, a rail of the walls' covers under the
-        // window's controls. Only the one shown is built.
-        .child(
-            view()
-                .absolute()
-                .top(px(8.0))
-                .bottom(px(8.0))
-                .left(px(8.0))
-                .child(
-                    when(sidebar_on, || sidebar::sidebar().flex_1())
-                        .otherwise(|| settings::rail().flex_1()),
-                ),
-        )
-        .child(
-            view()
-                .absolute()
-                .top(px(8.0))
-                .bottom(px(8.0))
-                .right(px(8.0))
-                .opacity(move || if drawer_on.get() { 1.0_f32 } else { 0.0 })
-                .translate_x(move || px(if drawer_on.get() { 0.0 } else { 24.0 }))
-                .transition()
-                .duration(motion::BASE)
-                .ease_out()
-                .pointer_events(move || {
-                    if drawer_on.get() {
-                        PointerEvents::Auto
-                    } else {
-                        PointerEvents::None
-                    }
-                })
-                .child(drawer::drawer().flex_1()),
-        )
+        // The wall and its panels; not built while the viewer covers them,
+        // so their videos stop and their controls leave the screen.
+        .child(when(
+            move || app.viewer.with(Option::is_none),
+            move || {
+                view()
+                    .absolute()
+                    .inset(px(0.0))
+                    .child(wall::wall())
+                    // The header: the wall's name, and the window's drag area.
+                    .child(
+                        view()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(move || px(left()))
+                            .right(move || px(right()))
+                            .h(px(52.0))
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(12.0))
+                            .window_drag(true)
+                            .child(
+                                text(move || SharedString::from(app.board_name()))
+                                    .text_size(px(15.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .number_of_lines(1),
+                            )
+                            .child(ui::caption(move || {
+                                let n = app.items.with(Vec::len);
+                                let s = app.selection.with(Vec::len);
+                                SharedString::from(match (s, n) {
+                                    (0, 1) => "1 item".to_owned(),
+                                    (0, n) => format!("{n} items"),
+                                    (s, n) => format!("{s} of {n} selected"),
+                                })
+                            }))
+                            .child(view().flex_1())
+                            .child(
+                                ui::glass_bar()
+                                    .child(when(sidebar_on, move || {
+                                        ui::icon_button(
+                                            Icon::Sidebar,
+                                            "Hide Sidebar",
+                                            Some("mod+\\"),
+                                        )
+                                        .on_press(move || app.toggle_sidebar())
+                                    }))
+                                    .child(
+                                        ui::icon_button(Icon::Search, "Commands", Some("mod+k"))
+                                            .on_press(move || app.palette.set(true)),
+                                    )
+                                    .child(
+                                        ui::icon_button(Icon::Present, "Present", Some("p"))
+                                            .disabled(move || app.items.with(Vec::is_empty))
+                                            .on_press(move || app.view_wall(true)),
+                                    )
+                                    .child(
+                                        ui::icon_button(
+                                            Icon::Library,
+                                            "Library",
+                                            Some("shift+mod+l"),
+                                        )
+                                        .selected(drawer_on)
+                                        .on_press(move || app.toggle_drawer()),
+                                    ),
+                            ),
+                    )
+                    // The bar over the selection, under the header.
+                    .child(
+                        view()
+                            .absolute()
+                            .top(px(58.0))
+                            .left(move || px(left()))
+                            .right(move || px(right()))
+                            .items_center()
+                            .pointer_events(PointerEvents::BoxNone)
+                            .opacity(move || if has_selection.get() { 1.0_f32 } else { 0.0 })
+                            .translate_y(move || px(if has_selection.get() { 0.0 } else { -8.0 }))
+                            .transition()
+                            .duration(motion::BASE)
+                            .ease_out()
+                            .child(when(has_selection, move || wall::selection_bar(app))),
+                    )
+                    // The tool bar at the bottom.
+                    .child(
+                        view()
+                            .absolute()
+                            .bottom(px(14.0))
+                            .left(move || px(left()))
+                            .right(move || px(right()))
+                            .items_center()
+                            .pointer_events(PointerEvents::BoxNone)
+                            .child(wall::tool_bar(app)),
+                    )
+                    // The sidebar, or folded, a rail of the walls' covers under the
+                    // window's controls. Only the one shown is built.
+                    .child(
+                        view()
+                            .absolute()
+                            .top(px(8.0))
+                            .bottom(px(8.0))
+                            .left(px(8.0))
+                            .child(
+                                when(sidebar_on, || sidebar::sidebar().flex_1())
+                                    .otherwise(|| settings::rail().flex_1()),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .absolute()
+                            .top(px(8.0))
+                            .bottom(px(8.0))
+                            .right(px(8.0))
+                            .opacity(move || if drawer_on.get() { 1.0_f32 } else { 0.0 })
+                            .translate_x(move || px(if drawer_on.get() { 0.0 } else { 24.0 }))
+                            .transition()
+                            .duration(motion::BASE)
+                            .ease_out()
+                            .pointer_events(move || {
+                                if drawer_on.get() {
+                                    PointerEvents::Auto
+                                } else {
+                                    PointerEvents::None
+                                }
+                            })
+                            .child(drawer::drawer().flex_1()),
+                    )
+            },
+        ))
         .child(when(move || app.prefs.get(), settings::settings_sheet))
         .child(when(move || app.palette.get(), palette::palette))
         .child(when(
@@ -379,13 +397,31 @@ fn application_menu(app: State) {
                     MenuItem::separator(),
                     MenuItem::new("Zoom In")
                         .shortcut("mod+=")
-                        .on_select(move || app.zoom_by(1.25)),
+                        .on_select(move || {
+                            if app.viewer.with_untracked(Option::is_some) {
+                                app.viewer_zoom_by(1.25)
+                            } else {
+                                app.zoom_by(1.25)
+                            }
+                        }),
                     MenuItem::new("Zoom Out")
                         .shortcut("mod+-")
-                        .on_select(move || app.zoom_by(0.8)),
+                        .on_select(move || {
+                            if app.viewer.with_untracked(Option::is_some) {
+                                app.viewer_zoom_by(0.8)
+                            } else {
+                                app.zoom_by(0.8)
+                            }
+                        }),
                     MenuItem::new("Actual Size")
                         .shortcut("mod+0")
-                        .on_select(move || app.zoom_to(1.0)),
+                        .on_select(move || {
+                            if app.viewer.with_untracked(Option::is_some) {
+                                app.viewer_fit()
+                            } else {
+                                app.zoom_to(1.0)
+                            }
+                        }),
                     MenuItem::new("Fit All").on_select(move || app.fit(false)),
                     MenuItem::new("Fit Selection").on_select(move || app.fit(true)),
                     MenuItem::separator(),
@@ -609,7 +645,9 @@ fn keys(app: State) {
     bind(
         "=",
         Box::new(move |a| {
-            if !viewing(a) {
+            if viewing(a) {
+                a.viewer_zoom_by(1.25)
+            } else {
                 a.zoom_by(1.25)
             }
         }),
@@ -617,7 +655,9 @@ fn keys(app: State) {
     bind(
         "-",
         Box::new(move |a| {
-            if !viewing(a) {
+            if viewing(a) {
+                a.viewer_zoom_by(0.8)
+            } else {
                 a.zoom_by(0.8)
             }
         }),
