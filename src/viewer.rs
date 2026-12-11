@@ -56,6 +56,8 @@ pub fn viewer() -> impl IntoElement {
             .rounded_full()
             .backdrop_blur(px(20.0))
             .glass_effect(nsh_core::GlassEffect::Clear)
+            // Tinted dark, so the white arrow reads over bright pictures.
+            .bg(AdaptiveColor::rgb(0x000000, 0x000000).opacity(0.32))
             .text_color(AdaptiveColor::rgb(0xffffff, 0xffffff))
             .on_press(move || app.viewer_step(by))
     };
