@@ -192,6 +192,12 @@ fn the_viewer_opens_steps_and_closes() -> Result<(), String> {
     // Zoom in, then out: Zoom Out is only on while zoomed.
     app.press("label:Zoom In")?;
     app.press("label:Zoom Out")?;
+    // The info panel tells about the item, and goes as it came.
+    app.press("label:Info")?;
+    app.wait_for("DIMENSIONS")?;
+    app.wait_for("Copy Path")?;
+    app.press_key("i")?;
+    app.wait_for_gone("DIMENSIONS", Duration::from_secs(2))?;
     app.press("label:Close")?;
     app.wait_for_gone("label:Next", Duration::from_secs(2))?;
     Ok(())
@@ -208,6 +214,10 @@ fn settings_open_change_and_close() -> Result<(), String> {
     app.wait_for("Snap to other items")?;
     app.press("id:pane-Library")?;
     app.wait_for("Library folders")?;
+    app.wait_for("Video tools")?;
+    app.press("id:pane-About")?;
+    app.wait_for("A native wall for your photos and videos.")?;
+    app.wait_for("Version 0.2.0")?;
     Ok(())
 }
 

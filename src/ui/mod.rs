@@ -129,6 +129,21 @@ pub fn label_button(i: Option<Icon>, label: impl IntoReactive<SharedString>) -> 
         .child(text(label).text_sm().font_weight(FontWeight::MEDIUM))
 }
 
+/// A capsule of clear glass with white text, over photos and video.
+pub fn media_button(label: impl IntoReactive<SharedString>) -> ButtonElement {
+    feedback(button())
+        .h(px(28.0))
+        .px(px(12.0))
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .backdrop_blur(px(20.0))
+        .glass_effect(GlassEffect::Clear)
+        .bg(AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(0.1))
+        .text_color(AdaptiveColor::rgb(0xffffff, 0xffffff))
+        .child(text(label).text_sm().font_weight(FontWeight::MEDIUM))
+}
+
 /// The prominent action of a surface.
 pub fn primary_button(label: &str) -> ButtonElement {
     button()

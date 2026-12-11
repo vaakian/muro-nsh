@@ -9,7 +9,7 @@ use nsh_core::prelude::*;
 
 use crate::{
     arrange::Rng,
-    i18n::trf,
+    i18n::{tr, trf},
     model::{Kind, Media},
     state::{App, app},
     ui::{self, Icon},
@@ -63,19 +63,35 @@ pub fn viewer() -> impl IntoElement {
     };
     // The controls step back while the slideshow runs.
     let chrome = move || if slideshow.get() { 0.0_f32 } else { 1.0 };
+    let info = computed(move || app.viewer.with(|v| v.as_ref().is_some_and(|v| v.info)));
     view()
         .absolute()
         .inset(px(0.0))
         .z_index(100)
         .bg(AdaptiveColor::rgb(0x000000, 0x000000).opacity(0.96))
         .bind_motion(&motion().entering(ui::motion::appear(180.0)))
-        .child(view().absolute().inset(px(0.0)).child(dynamic(move || {
-            let Some(m) = media.get() else {
-                return view().into_element();
-            };
-            let show = untracked(|| slideshow.get());
-            untracked(|| stage(app, m, show)).into_element()
-        })))
+        .child(
+            view()
+                .absolute()
+                .top(px(0.0))
+                .bottom(px(0.0))
+                .left(px(0.0))
+                .right(move || {
+                    // The picture makes room for the info panel.
+                    px(if info.get() && !slideshow.get() {
+                        INFO_W
+                    } else {
+                        0.0
+                    })
+                })
+                .child(dynamic(move || {
+                    let Some(m) = media.get() else {
+                        return view().into_element();
+                    };
+                    let show = untracked(|| slideshow.get());
+                    untracked(|| stage(app, m, show)).into_element()
+                })),
+        )
         .child(
             view()
                 .absolute()
@@ -162,6 +178,11 @@ pub fn viewer() -> impl IntoElement {
                                     }
                                 },
                             ),
+                        )
+                        .child(
+                            ui::icon_button(Icon::Info, "Info", Some("i"))
+                                .selected(move || info.get())
+                                .on_press(move || app.toggle_viewer_info()),
                         ),
                 ),
         )
@@ -186,6 +207,133 @@ pub fn viewer() -> impl IntoElement {
                 .child(side(Icon::ChevronRight, "Next", 1)),
         )
         .child(filmstrip(app, chrome))
+        .child(when(
+            move || info.get() && !slideshow.get(),
+            move || info_panel(app, media),
+        ))
+}
+
+/// How wide the info panel is.
+const INFO_W: f32 = 300.0;
+
+/// What there is to know about the item shown, along the right side.
+fn info_panel(app: App, media: Memo<Option<Media>>) -> impl IntoElement {
+    let white = AdaptiveColor::rgb(0xffffff, 0xffffff);
+    view()
+        .absolute()
+        .top(px(0.0))
+        .bottom(px(0.0))
+        .right(px(0.0))
+        .w(px(INFO_W))
+        .bg(white.opacity(0.04))
+        .border_l(px(1.0))
+        .border_color(white.opacity(0.08))
+        .text_color(white)
+        .bind_motion(&motion().entering(ui::motion::fade(ui::motion::FAST)))
+        .child(scroll().flex_1().child(dynamic(move || {
+            let Some(m) = media.get() else {
+                return view().into_element();
+            };
+            untracked(|| info_rows(app, m)).into_element()
+        })))
+}
+
+fn info_rows(app: App, m: Media) -> impl IntoElement {
+    let dim = AdaptiveColor::rgb(0xffffff, 0xffffff).opacity(0.5);
+    let row = move |label: &str, value: String| {
+        view()
+            .gap(px(3.0))
+            .child(
+                text(tr(label).to_uppercase())
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(dim)
+                    .letter_spacing(px(0.4)),
+            )
+            .child(text(value).text_sm().selectable(true))
+    };
+    let kind = match m.kind {
+        Kind::Image => tr("Photo"),
+        Kind::Video => tr("Video"),
+        Kind::Animated => tr("Animated GIF"),
+    };
+    let ext = std::path::Path::new(&m.path)
+        .extension()
+        .map(|e| format!(" · .{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    let mut rows: Vec<AnyElement> = vec![row("Kind", format!("{kind}{ext}")).into_element()];
+    if m.w > 0 {
+        let mp = f64::from(m.w) * f64::from(m.h) / 1e6;
+        rows.push(row("Dimensions", format!("{} × {}  ({mp:.1} MP)", m.w, m.h)).into_element());
+    }
+    if m.duration > 0.0 {
+        rows.push(row("Duration", clock(m.duration)).into_element());
+    }
+    if app.is_hdr(&m) {
+        rows.push(row("Dynamic range", "HDR".to_owned()).into_element());
+    }
+    rows.push(row("Size", crate::settings::bytes_label(m.size)).into_element());
+    rows.push(row("Modified", crate::i18n::date_label(m.mtime)).into_element());
+    let folder = std::path::Path::new(&m.path)
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    rows.push(row("Folder", folder).into_element());
+    let walls = app.walls_with(&m.id);
+    if !walls.is_empty() {
+        rows.push(row("On Walls", walls.join(", ")).into_element());
+    }
+    let (reveal, open, copy) = (m.path.clone(), m.path.clone(), m.path.clone());
+    let copied = signal(false);
+    view()
+        .pt(px(76.0))
+        .px(px(20.0))
+        .pb(px(20.0))
+        .gap(px(16.0))
+        .child(
+            text(m.name.clone())
+                .text_size(px(16.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .selectable(true),
+        )
+        .children(rows)
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(8.0))
+                .mt(px(6.0))
+                .child(ui::media_button(tr("Show in Finder")).on_press(move || {
+                    let _ = reveal_path(std::path::PathBuf::from(&reveal));
+                }))
+                .child(ui::media_button(tr("Open")).on_press(move || {
+                    let _ = open_path(std::path::PathBuf::from(&open));
+                }))
+                .child(
+                    ui::media_button(move || {
+                        SharedString::from(if copied.get() {
+                            tr("Copied")
+                        } else {
+                            tr("Copy Path")
+                        })
+                    })
+                    .on_press(move || {
+                        let _ = set_clipboard_text(copy.clone());
+                        copied.set(true);
+                        set_timeout(Duration::from_millis(1500), move || copied.set(false));
+                    }),
+                ),
+        )
+}
+
+/// Seconds as a clock: 1:05, 1:02:03.
+fn clock(secs: f32) -> String {
+    let s = secs.round() as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
 }
 
 /// The neighbours of the item shown, as thumbnails along the bottom.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The viewer's info panel (I): kind, dimensions, duration, dynamic range, size, date, folder and the walls an item is on, with Show in Finder, Open and Copy Path.
+- Home and End go to the viewer's first and last item.
+- Settings has an About pane, and the Library pane says whether FFmpeg is installed.
+
 ## v0.2.0
 
 - Thumbnails cached on disk, made by the system's `sips` (HEIC, WebP, RAW) and Quick Look's posters when FFmpeg is missing; the wall shows the file itself once an item is large.

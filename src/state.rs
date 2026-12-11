@@ -150,6 +150,8 @@ pub struct Viewer {
     pub ids: Vec<String>,
     pub index: usize,
     pub slideshow: bool,
+    /// Whether the info panel shows beside the picture.
+    pub info: bool,
 }
 
 /// Media carried from the drawer toward the wall, where the pointer is.
@@ -1349,6 +1351,7 @@ impl App {
             ids,
             index,
             slideshow,
+            info: false,
         }));
     }
 
@@ -1397,6 +1400,26 @@ impl App {
                 v.index = ((v.index as isize + by).rem_euclid(n)) as usize;
             }
         });
+    }
+
+    /// Shows or hides the viewer's info panel.
+    pub fn toggle_viewer_info(self) {
+        self.viewer.update(|v| {
+            if let Some(v) = v {
+                v.info = !v.info;
+            }
+        });
+    }
+
+    /// The names of the walls a media is on.
+    pub fn walls_with(self, media_id: &str) -> Vec<String> {
+        self.store.with(|s| {
+            s.boards
+                .iter()
+                .filter(|b| b.items.iter().any(|p| p.media_id == media_id))
+                .map(|b| b.name.clone())
+                .collect()
+        })
     }
 
     /// Shows the viewer's item at `index`.

@@ -28,7 +28,7 @@ sha1_smol = "1"
 nsh-platform-macos = "0.9.0"
 # HDR photos: ImageIO tells them, an NSImageView shows them.
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSURL"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSDate", "NSDateFormatter", "NSFormatter", "NSLocale"] }
 objc2-app-kit = { version = "0.3", features = ["NSImageView", "NSImage", "NSControl", "NSView", "NSResponder"] }
 objc2-core-foundation = { version = "0.3", features = ["CFURL", "CFString", "CFDictionary"] }
 objc2-core-graphics = { version = "0.3", features = ["CGImage", "CGColorSpace"] }

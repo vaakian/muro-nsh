@@ -194,6 +194,11 @@ fn jpeg_orientation(path: &Path) -> Option<u16> {
     None
 }
 
+/// Whether FFmpeg is installed, for posters and sizes of videos.
+pub fn has_ffmpeg() -> bool {
+    tool("ffmpeg").is_some()
+}
+
 fn tool(name: &str) -> Option<PathBuf> {
     ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
         .iter()

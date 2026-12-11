@@ -608,6 +608,33 @@ fn keys(app: State) {
         }),
     );
     bind(
+        "i",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.toggle_viewer_info()
+            }
+        }),
+    );
+    bind(
+        "home",
+        Box::new(move |a| {
+            if viewing(a) {
+                a.viewer_go(0)
+            }
+        }),
+    );
+    bind(
+        "end",
+        Box::new(move |a| {
+            if viewing(a) {
+                let last = a
+                    .viewer
+                    .with_untracked(|v| v.as_ref().map_or(0, |v| v.ids.len().saturating_sub(1)));
+                a.viewer_go(last)
+            }
+        }),
+    );
+    bind(
         "f",
         Box::new(move |a| {
             if let Some(id) = a

@@ -23,16 +23,18 @@ pub enum Pane {
     General,
     Wall,
     Library,
+    About,
 }
 
 impl Pane {
-    const ALL: [Pane; 3] = [Pane::General, Pane::Wall, Pane::Library];
+    const ALL: [Pane; 4] = [Pane::General, Pane::Wall, Pane::Library, Pane::About];
 
     fn english(self) -> &'static str {
         match self {
             Pane::General => "General",
             Pane::Wall => "Wall",
             Pane::Library => "Library",
+            Pane::About => "About",
         }
     }
 
@@ -41,6 +43,7 @@ impl Pane {
             Pane::General => "pane-General",
             Pane::Wall => "pane-Wall",
             Pane::Library => "pane-Library",
+            Pane::About => "pane-About",
         }
     }
 
@@ -49,6 +52,7 @@ impl Pane {
             Pane::General => Icon::Gear,
             Pane::Wall => Icon::Wall,
             Pane::Library => Icon::Library,
+            Pane::About => Icon::Info,
         }
     }
 }
@@ -131,6 +135,7 @@ fn contents(
                     Pane::General => untracked(|| general(app)).into_element(),
                     Pane::Wall => untracked(|| wall(app)).into_element(),
                     Pane::Library => untracked(|| library(app)).into_element(),
+                    Pane::About => untracked(about).into_element(),
                 })),
         )
 }
@@ -351,6 +356,106 @@ fn library(app: App) -> impl IntoElement {
                 }),
             )],
         ))
+        .child(video_tools())
+}
+
+/// Whether FFmpeg is there to make posters of the videos macOS can't.
+fn video_tools() -> impl IntoElement {
+    let on = crate::library::has_ffmpeg();
+    let (glyph, color, note) = if on {
+        (
+            Icon::Check,
+            AdaptiveColor::rgb(0x28a745, 0x3fb950),
+            tr(
+                "FFmpeg is installed: Muro uses it for video posters and for videos macOS can't preview.",
+            ),
+        )
+    } else {
+        (
+            Icon::Info,
+            AdaptiveColor::rgb(0x8e8e93, 0x8e8e93),
+            tr("Install FFmpeg (brew install ffmpeg) for videos macOS can't preview."),
+        )
+    };
+    section(
+        Some("Video tools"),
+        vec![
+            view()
+                .flex_row()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .py(px(10.0))
+                .child(ui::icon_sized(glyph, 15.0).text_color(color).mt(px(1.0)))
+                .child(ui::caption(note).flex_1().selectable(true))
+                .into_element(),
+        ],
+    )
+}
+
+/// The app's name, version and where it comes from.
+fn about() -> impl IntoElement {
+    let link = |label: &'static str, url: &'static str| {
+        button()
+            .child(
+                text(tr(label))
+                    .text_sm()
+                    .text_color(AdaptiveColor::rgb(0x0a84ff, 0x0a84ff)),
+            )
+            .hover(|s| s.opacity(0.8))
+            .on_press(move || {
+                let _ = open_url(url);
+            })
+    };
+    view()
+        .items_center()
+        .gap(px(14.0))
+        .pt(px(8.0))
+        .pb(px(8.0))
+        .child(
+            view()
+                .w(px(72.0))
+                .h(px(72.0))
+                .rounded(px(18.0))
+                .items_center()
+                .justify_center()
+                .bg(AdaptiveColor::rgb(0x5856d6, 0x5e5ce6))
+                .child(
+                    ui::icon_sized(Icon::Logo, 40.0)
+                        .text_color(AdaptiveColor::rgb(0xffffff, 0xffffff)),
+                ),
+        )
+        .child(
+            view()
+                .items_center()
+                .gap(px(4.0))
+                .child(
+                    text("Muro")
+                        .text_size(px(24.0))
+                        .font_weight(FontWeight::BOLD),
+                )
+                .child(
+                    ui::caption(trf(
+                        "Version {version}",
+                        &[("version", &env!("CARGO_PKG_VERSION"))],
+                    ))
+                    .selectable(true),
+                ),
+        )
+        .child(text(tr("A native wall for your photos and videos.")).text_sm())
+        .child(ui::caption(tr(
+            "Made with Native Shell in Rust. No web view.",
+        )))
+        .child(
+            view()
+                .flex_row()
+                .gap(px(18.0))
+                .mt(px(6.0))
+                .child(link("Source code", "https://github.com/vaakian/muro-nsh"))
+                .child(link(
+                    "Release notes",
+                    "https://github.com/vaakian/muro-nsh/releases",
+                )),
+        )
 }
 
 fn folder_row(app: App, root: String, index: ReadSignal<usize>) -> impl IntoElement {
