@@ -338,6 +338,17 @@ impl App {
             *g
         });
         self.animating.set(true);
+        // Positions and sizes are layout, which `transition` leaves alone:
+        // the next commit's frames glide instead (new items appear at once).
+        if !reduce_motion() {
+            nsh_core::element::animate_layout(nsh_core::LayoutAnimation {
+                update: Some(nsh_core::LayoutTransition::new(
+                    nsh_core::LayoutCurve::EaseOut,
+                    crate::ui::motion::SLOW,
+                )),
+                ..Default::default()
+            });
+        }
         self.in_root(move || {
             spawn(async move {
                 timer(Duration::from_millis(450)).await;
