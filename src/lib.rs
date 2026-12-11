@@ -1,6 +1,9 @@
 //! Muro, a wall for photos and videos, written with Native Shell (NSH):
 //! AppKit views, the system's Liquid Glass and menus, no web view.
 
+// Menus and Finder reveals act at once; their answers need not be awaited.
+#![allow(clippy::let_underscore_future)]
+
 pub mod arrange;
 mod drawer;
 pub mod library;

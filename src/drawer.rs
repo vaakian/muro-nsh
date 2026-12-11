@@ -306,7 +306,7 @@ fn tile_menu(app: App, shown: Memo<Vec<Media>>, index: usize, m: Media) -> Vec<M
     vec![
         MenuItem::new("Add to Wall")
             .symbol("plus.rectangle.on.rectangle")
-            .on_select(move || app.place(&[id.clone()], None)),
+            .on_select(move || app.place(std::slice::from_ref(&id), None)),
         MenuItem::new("Open in Viewer")
             .symbol("arrow.up.left.and.arrow.down.right")
             .on_select(move || {

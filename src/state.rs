@@ -445,8 +445,8 @@ impl App {
         });
         match sort {
             Sort::Newest => out.sort_by(|a, b| b.mtime.cmp(&a.mtime)),
-            Sort::Oldest => out.sort_by(|a, b| a.mtime.cmp(&b.mtime)),
-            Sort::Name => out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            Sort::Oldest => out.sort_by_key(|a| a.mtime),
+            Sort::Name => out.sort_by_key(|a| a.name.to_lowercase()),
             Sort::Largest => out.sort_by(|a, b| b.size.cmp(&a.size)),
         }
         out
@@ -622,14 +622,14 @@ impl App {
 
     pub fn can_undo(self) -> bool {
         let id = self.store.with(|s| s.current.clone());
-        let _ = self.items.with(|_| ());
+        self.items.with(|_| ());
         self.history
             .with(|h| h.get(&id).is_some_and(|h| !h.undo.is_empty()))
     }
 
     pub fn can_redo(self) -> bool {
         let id = self.store.with(|s| s.current.clone());
-        let _ = self.items.with(|_| ());
+        self.items.with(|_| ());
         self.history
             .with(|h| h.get(&id).is_some_and(|h| !h.redo.is_empty()))
     }

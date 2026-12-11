@@ -169,8 +169,16 @@ fn the_viewer_opens_steps_and_closes() -> Result<(), String> {
     // The last placed is selected; Enter shows it, among the wall's items.
     app.press_key("enter")?;
     app.wait_for("label:Next")?;
-    let first = if app.screen().shows("1 of 2") { "1 of 2" } else { "2 of 2" };
-    let second = if first == "1 of 2" { "2 of 2" } else { "1 of 2" };
+    let first = if app.screen().shows("1 of 2") {
+        "1 of 2"
+    } else {
+        "2 of 2"
+    };
+    let second = if first == "1 of 2" {
+        "2 of 2"
+    } else {
+        "1 of 2"
+    };
     app.press_key("right")?;
     app.wait_for(second)?;
     app.press("label:Close")?;
