@@ -10,6 +10,7 @@ pub mod library;
 pub mod model;
 mod sidebar;
 mod state;
+mod thumbs;
 mod ui;
 mod viewer;
 mod wall;
@@ -218,7 +219,7 @@ fn carry_ghost(app: State) -> impl IntoElement {
     let url = move || {
         carry()
             .and_then(|c| app.media(&c.media_id))
-            .and_then(|m| app.picture_url(&m))
+            .and_then(|m| app.thumb_url(&m))
             .unwrap_or_default()
     };
     image(url)

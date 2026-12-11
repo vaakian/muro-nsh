@@ -163,7 +163,7 @@ fn tile(
     let id = move || media.with(|m| m.as_ref().map(|m| m.id.clone()).unwrap_or_default());
     let url = move || {
         media
-            .with(|m| m.as_ref().and_then(|m| app.picture_url(m)))
+            .with(|m| m.as_ref().and_then(|m| app.thumb_url(m)))
             .unwrap_or_default()
     };
     let placed = computed(move || on_wall.with(|w| w.contains(&id())));
@@ -240,7 +240,7 @@ fn tile(
             move || {
                 media.with(|m| {
                     m.as_ref()
-                        .is_some_and(|m| m.kind == Kind::Video && app.picture_url(m).is_none())
+                        .is_some_and(|m| m.kind == Kind::Video && app.thumb_url(m).is_none())
                 })
             },
             || {

@@ -15,6 +15,7 @@ use crate::{
     arrange::{self, Item, Rect, Tool},
     library,
     model::{Board, Camera, Frame, Kind, Media, NameMode, Placement, Playback, Store, file_url},
+    thumbs::{self, Rgb},
 };
 
 /// The sidebar's and the drawer's widths.
@@ -103,16 +104,18 @@ pub enum Order {
     Date,
     Kind,
     Size,
+    Color,
     Shuffle,
 }
 
 impl Order {
-    pub const ALL: [Order; 6] = [
+    pub const ALL: [Order; 7] = [
         Order::AsPlaced,
         Order::Name,
         Order::Date,
         Order::Kind,
         Order::Size,
+        Order::Color,
         Order::Shuffle,
     ];
 
@@ -123,6 +126,7 @@ impl Order {
             Order::Date => "Date",
             Order::Kind => "Kind",
             Order::Size => "Size",
+            Order::Color => "Color",
             Order::Shuffle => "Random",
         }
     }
@@ -154,7 +158,7 @@ struct History {
 struct Paths {
     store: PathBuf,
     index: PathBuf,
-    posters: PathBuf,
+    thumbs: PathBuf,
 }
 
 /// The app's state. `Copy`: closures capture it as they do a signal.
@@ -163,8 +167,8 @@ pub struct App {
     pub store: Signal<Store>,
     pub library: Signal<Library>,
     pub scanning: Signal<bool>,
-    /// Poster URLs of videos, by media id.
-    pub posters: Signal<HashMap<String, String>>,
+    /// Thumbnails made (their URL) and average colors, by media id.
+    pub thumbs: Signal<HashMap<String, (String, Rgb)>>,
     /// The current wall's items.
     pub items: Memo<Vec<Placement>>,
     /// The selected items' uids.
@@ -208,7 +212,7 @@ impl App {
             .map(|(data, cache)| Paths {
                 store: data.join("store.json"),
                 index: cache.join("index.json"),
-                posters: cache.join("posters"),
+                thumbs: cache.join("thumbs"),
             });
         let loaded = paths
             .as_ref()
@@ -223,7 +227,7 @@ impl App {
             store,
             library: signal(Library::default()),
             scanning: signal(false),
-            posters: signal(HashMap::new()),
+            thumbs: signal(HashMap::new()),
             items,
             selection: signal(Vec::new()),
             cam: signal(cam),
@@ -284,12 +288,40 @@ impl App {
         self.library.with(|l| l.get(id).cloned())
     }
 
-    /// The URL to show for a media: the file, or a video's poster.
+    /// The URL to show for a media at full size: the file, or a video's poster.
     pub fn picture_url(self, m: &Media) -> Option<String> {
         match m.kind {
-            Kind::Video => self.posters.with(|p| p.get(&m.id).cloned()),
+            Kind::Video => self.thumb_url(m),
             _ => Some(m.url()),
         }
+    }
+
+    /// The URL to show for a media when small: its thumbnail, else the file.
+    pub fn thumb_url(self, m: &Media) -> Option<String> {
+        self.thumbs
+            .with(|t| t.get(&m.id).map(|t| t.0.clone()))
+            .or_else(|| (m.kind != Kind::Video).then(|| m.url()))
+    }
+
+    /// The average color of a media, once its thumbnail is made.
+    pub fn color(self, id: &str) -> Option<Rgb> {
+        self.thumbs.with(|t| t.get(id).map(|t| t.1))
+    }
+
+    /// Where thumbnails are kept, outside tests.
+    pub fn thumb_dir(self) -> Option<PathBuf> {
+        self.paths.with(|p| p.as_ref().map(|p| p.thumbs.clone()))
+    }
+
+    /// Removes the thumbnails and makes them again. Returns the bytes freed.
+    pub fn clear_thumbs(self) -> u64 {
+        let Some(dir) = self.thumb_dir() else {
+            return 0;
+        };
+        let freed = thumbs::clear(&dir);
+        self.thumbs.set(HashMap::new());
+        self.make_thumbs();
+        freed
     }
 
     pub fn ask_for_folders(self) {
@@ -362,51 +394,74 @@ impl App {
                 self.library.set(Library::new(list));
                 self.scanning.set(false);
                 then(self);
-                self.make_posters();
+                self.make_thumbs();
             });
         });
     }
 
-    /// Makes the posters of videos that have none yet, two at a time.
-    fn make_posters(self) {
-        let Some(dir) = self.paths.with(|p| p.as_ref().map(|p| p.posters.clone())) else {
-            return;
-        };
-        let todo: Vec<(String, String)> = self.library.with_untracked(|l| {
-            self.posters.with_untracked(|have| {
-                l.list
+    /// Makes the thumbnails the library lacks, three at a time, and hands
+    /// them over a few at a time.
+    fn make_thumbs(self) {
+        let Some(dir) = self.thumb_dir() else { return };
+        let todo: Vec<Media> = self.library.with_untracked(|l| {
+            self.thumbs.with_untracked(|have| {
+                let mut todo: Vec<Media> = l
+                    .list
                     .iter()
-                    .filter(|m| m.kind == Kind::Video && !have.contains_key(&m.id))
-                    .map(|m| (m.id.clone(), m.path.clone()))
-                    .collect()
+                    .filter(|m| !have.contains_key(&m.id))
+                    .cloned()
+                    .collect();
+                // Popped from the end: the newest first, as the drawer shows them.
+                todo.sort_by_key(|m| m.mtime);
+                todo
             })
         });
+        if todo.is_empty() {
+            return;
+        }
         let queue = Arc::new(std::sync::Mutex::new(todo));
-        for _ in 0..2 {
-            let (queue, dir) = (queue.clone(), dir.clone());
+        let done = Arc::new(std::sync::Mutex::new(Vec::<(String, String, Rgb)>::new()));
+        let workers = Arc::new(std::sync::atomic::AtomicUsize::new(3));
+        self.in_root(move || {
+            for _ in 0..3 {
+                let (queue, done, dir, workers) =
+                    (queue.clone(), done.clone(), dir.clone(), workers.clone());
+                spawn(async move {
+                    let _ = blocking(move || {
+                        while let Some(m) = queue.lock().ok().and_then(|mut q| q.pop()) {
+                            if let Some((path, color)) = thumbs::make(&m, &dir) {
+                                if let Ok(mut d) = done.lock() {
+                                    d.push((m.id, file_url(&path), color));
+                                }
+                            }
+                        }
+                        workers.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    })
+                    .await;
+                });
+            }
             spawn(async move {
                 loop {
-                    let Some((id, path)) = queue.lock().ok().and_then(|mut q| q.pop()) else {
-                        break;
-                    };
-                    let dir = dir.clone();
-                    let made = {
-                        let id = id.clone();
-                        blocking(move || {
-                            library::make_poster(std::path::Path::new(&path), &dir, &id)
-                        })
-                        .await
-                        .ok()
-                        .flatten()
-                    };
-                    if let Some(made) = made {
-                        self.posters.update(|p| {
-                            p.insert(id, file_url(&made));
+                    timer(Duration::from_millis(250)).await;
+                    let batch: Vec<_> = done
+                        .lock()
+                        .map(|mut d| std::mem::take(&mut *d))
+                        .unwrap_or_default();
+                    if !batch.is_empty() {
+                        self.thumbs.update(|t| {
+                            for (id, url, color) in batch {
+                                t.insert(id, (url, color));
+                            }
                         });
+                    }
+                    if workers.load(std::sync::atomic::Ordering::SeqCst) == 0
+                        && done.lock().map(|d| d.is_empty()).unwrap_or(true)
+                    {
+                        break;
                     }
                 }
             });
-        }
+        });
     }
 
     pub fn is_favorite(self, id: &str) -> bool {
@@ -987,6 +1042,7 @@ impl App {
                 Order::Date => chosen.sort_by_key(|p| media(p).mtime),
                 Order::Kind => chosen.sort_by_key(|p| media(p).kind as u8),
                 Order::Size => chosen.sort_by(|a, b| b.w.total_cmp(&a.w)),
+                Order::Color => chosen.sort_by_key(|p| self.color(&p.media_id).map(Rgb::order_key)),
                 Order::Shuffle => {
                     let mut rng = arrange::Rng::new(seed);
                     for i in (1..chosen.len()).rev() {

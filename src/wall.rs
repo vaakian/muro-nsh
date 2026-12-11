@@ -387,9 +387,20 @@ fn picture(app: App, p: ReadSignal<Placement>, media: Memo<Option<Media>>) -> im
         media.with(|m| m.as_ref().is_some_and(|m| m.kind == Kind::Video))
             && p.with(|p| app.plays(p))
     });
+    // Small on screen, the thumbnail; large, the file itself. GIFs keep
+    // the file, which moves.
+    let small = computed(move || p.with(|p| p.w) * app.cam.get().zoom < 360.0);
     let poster = move || {
         media
-            .with(|m| m.as_ref().and_then(|m| app.picture_url(m)))
+            .with(|m| {
+                m.as_ref().and_then(|m| {
+                    if small.get() && m.kind != Kind::Animated {
+                        app.thumb_url(m)
+                    } else {
+                        app.picture_url(m)
+                    }
+                })
+            })
             .unwrap_or_default()
     };
     view().flex_1().child(dynamic(move || {
