@@ -5,6 +5,7 @@
 - The viewer's info panel (I): kind, dimensions, duration, dynamic range, size, date, folder and the walls an item is on, with Show in Finder, Open and Copy Path.
 - Home and End go to the viewer's first and last item.
 - Settings has an About pane, and the Library pane says whether FFmpeg is installed.
+- A README in English and in 简体中文, with screenshots.
 
 ## v0.2.0
 

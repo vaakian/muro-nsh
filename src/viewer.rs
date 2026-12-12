@@ -199,7 +199,14 @@ pub fn viewer() -> impl IntoElement {
         .child(
             view()
                 .absolute()
-                .right(px(16.0))
+                .right(move || {
+                    px(16.0
+                        + if info.get() && !slideshow.get() {
+                            INFO_W
+                        } else {
+                            0.0
+                        })
+                })
                 .top(px(0.0))
                 .bottom(px(0.0))
                 .justify_center()
