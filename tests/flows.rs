@@ -5,6 +5,9 @@ use std::time::Duration;
 use nsh_engine::{EngineConfig, Points, Root, Size};
 use nsh_testing::Headless;
 
+mod common;
+use common::png;
+
 fn media_dir() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("muro-flows-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -16,56 +19,6 @@ fn media_dir() -> std::path::PathBuf {
         }
     }
     dir
-}
-
-/// A gray PNG of `w` × `h` pixels.
-fn png(w: u32, h: u32) -> Vec<u8> {
-    fn crc(data: &[u8]) -> u32 {
-        let mut c = 0xffff_ffffu32;
-        for &b in data {
-            c ^= b as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    0xedb8_8320 ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
-            }
-        }
-        !c
-    }
-    fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
-        out.extend((data.len() as u32).to_be_bytes());
-        let mut body = kind.to_vec();
-        body.extend(data);
-        out.extend(&body);
-        out.extend(crc(&body).to_be_bytes());
-    }
-    let mut raw = Vec::new();
-    for _ in 0..h {
-        raw.push(0);
-        raw.extend(std::iter::repeat_n(128u8, w as usize));
-    }
-    // Stored (uncompressed) deflate block inside a zlib stream.
-    let mut z = vec![0x78, 0x01, 1];
-    z.extend((raw.len() as u16).to_le_bytes());
-    z.extend((!(raw.len() as u16)).to_le_bytes());
-    z.extend(&raw);
-    let (mut a, mut b) = (1u32, 0u32);
-    for &x in &raw {
-        a = (a + x as u32) % 65521;
-        b = (b + a) % 65521;
-    }
-    z.extend(((b << 16) | a).to_be_bytes());
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut ihdr = Vec::new();
-    ihdr.extend(w.to_be_bytes());
-    ihdr.extend(h.to_be_bytes());
-    ihdr.extend([8, 0, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &ihdr);
-    chunk(&mut out, b"IDAT", &z);
-    chunk(&mut out, b"IEND", &[]);
-    out
 }
 
 fn start() -> Headless {
@@ -260,29 +213,5 @@ fn the_language_switches_live() -> Result<(), String> {
     app.type_text("label:命令", "English")?;
     app.press_key("enter")?;
     app.wait_for("All Media")?;
-    Ok(())
-}
-
-#[test]
-fn the_library_drawer_scrolls() -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!("muro-scroll-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for i in 0..40 {
-        std::fs::write(dir.join(format!("p{i:02}.png")), png(4, 3)).unwrap();
-    }
-    nsh_app_muro::set_launch_folders(vec![dir.to_string_lossy().into_owned()]);
-    let mut app = Headless::start(EngineConfig {
-        viewport: Size::new(Points(1320.0), Points(860.0)),
-        ..EngineConfig::new(Root::of::<nsh_app_muro::App>())
-    })
-    .unwrap();
-    app.wait_for_within("label:p00", Duration::from_secs(10))?;
-    // The last row is not made until the list scrolls near it.
-    assert!(!app.screen().shows("label:p39"));
-    app.wheel(
-        "label:p01",
-        nsh_core::geometry::Point::new(Points(0.0), Points(3000.0)),
-    )?;
-    app.wait_for_within("label:p39", Duration::from_secs(2))?;
     Ok(())
 }
